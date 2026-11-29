@@ -13,6 +13,8 @@
 #    plint notify "msg"      push a message to your phone
 #    plint game [start|stop <name>]   AMP game servers (list · start · stop)
 #    plint tv [status|key|open|youtube|screen|…]   the TV stick (plint tv help)
+#    plint pc [run|ask|setup]   Filip's PC over Tailscale: commands, Claude jobs (plint pc help)
+#    plint ask "<job>"       a job for Claude on Plint, answer printed (the PC: echo … | ssh plint plint ask)
 # ─────────────────────────────────────────────────────────────
 set -euo pipefail
 PLINT_DIR="${PLINT_DIR:-/opt/plint}"
@@ -21,7 +23,7 @@ source "${PLINT_DIR}/scripts/lib.sh"
 load_env 2>/dev/null || true
 
 STACKS=(core ops media cnc poly ai ultron accrete stocks spider chimera)
-usage() { sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
+usage() { sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-0}"; }
 
 stacks_for() { case "${1:-all}" in all) printf '%s\n' "${STACKS[@]}";; core|ops|media|cnc|poly|ai|ultron|accrete|stocks|spider|chimera) echo "$1";; *) die "unknown stack: $1";; esac; }
 
@@ -295,9 +297,27 @@ cmd_notify() { "$PLINT_DIR/scripts/notify.sh" "Plint" "$*"; ok "sent"; }
 
 cmd_tv() { exec python3 "$PLINT_DIR/scripts/tv.py" "$@"; }
 
+cmd_pc() { exec "$PLINT_DIR/scripts/pc.sh" "$@"; }
+
+# A job for Claude on Plint, the way the PC's Claude hands one over. Runs headless in /opt/plint with
+# the repo's rules and settings; env -i keeps .env (loaded above) out of its environment.
+cmd_ask() {
+  [[ $(id -un) == plint ]] || exec sudo -u plint -H "$0" ask "$@"
+  local job
+  if (( $# )); then job="$*"
+  elif [[ -t 0 ]]; then job=$(cat)
+  else job=$(timeout 5 cat || true)   # Windows' ssh.exe fed from PowerShell sends nothing and never ends
+  fi
+  [[ -n ${job//[[:space:]]/} ]] || die 'plint ask "<job>", or the job on stdin (from Windows: Git Bash'"'"'s ssh; PowerShell'"'"'s ssh.exe sends no piped input)'
+  cd "$PLINT_DIR"
+  exec env -i HOME="$HOME" USER=plint LOGNAME=plint LANG=C.UTF-8 TERM=dumb \
+    PATH="$HOME/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin" \
+    claude -p --permission-mode auto --append-system-prompt "This job comes from Claude on Filip's PC, over SSH. Nobody can answer questions while it runs: if something needs Filip's decision, stop and say so in your answer. Do not hand it back to the PC." "$job"
+}
+
 case "${1:-}" in
   status|"") cmd_status;;
-  up|down|restart|logs|sync|update|backup|doctor|claude|notify|game|tv) c="$1"; shift; "cmd_$c" "$@";;
+  up|down|restart|logs|sync|update|backup|doctor|claude|notify|game|tv|pc|ask) c="$1"; shift; "cmd_$c" "$@";;
   -h|--help|help) usage;;
   *) usage 1;;
 esac

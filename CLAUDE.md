@@ -84,7 +84,9 @@ Ready-made:
 Also native: Tailscale, and you.
 
 Not on Plint but driven from it: the bedroom TV stick (a Strong Leap-Una on an old Samsung),
-with `plint tv`. Its home screen is built here (`apps/tv-home`).
+with `plint tv`. Its home screen is built here (`apps/tv-home`). And Filip's PC (`filips-pc`,
+Windows; Ryzen 7 5800X, 16 GB, AMD RX 9070 XT with 16 GB, so no CUDA; his Claude Code), with
+`plint pc`, both ways.
 
 Gone since 2026-11-14, so nobody goes looking: CNC Twin, Hertz, Plint TV (`tv/`), the Homepage
 dashboard, Plint's own VoiceStudio and the playit.gg tunnel are in git history only. The D&D
@@ -95,7 +97,7 @@ table (Plint Table) is gone for good: its code was never pushed anywhere.
 ```
 /opt/plint
 ├── install.sh        one-shot bootstrap (idempotent)
-├── bin/plint         the CLI: status · up/down/restart · logs · sync · update · backup · doctor · claude · notify · game · tv
+├── bin/plint         the CLI: status · up/down/restart · logs · sync · update · backup · doctor · claude · notify · game · tv · pc · ask
 ├── .env              secrets + detected values (DOMAIN, SERVER_IP, keys). Never commit. Never print.
 ├── stacks/<stack>/   one compose.yaml each: core · ops · media · cnc · poly · stocks · ultron · accrete · ai · spider · chimera
 ├── apps/<app>/       what was built here, each with its README
@@ -227,6 +229,20 @@ What to know before touching one. The rest is in its README.
   `plint tv youtube <words|link>` and `plint tv stremio <words>` put something on;
   `plint tv key …`, `open`, `screen`, `on|off`, `vol` drive it; `plint tv help` lists the rest.
   After changing the home screen: `apps/tv-home/build.sh --install`.
+- **Filip's PC**: you and Claude on his PC may use each other and each other's machines freely
+  (his word, 2026-11-29). `plint pc` (on? GPU? Claude?), `plint pc run "<PowerShell>"` (as `Filip`,
+  an admin), `plint pc ask "<job>"` (Claude on the PC answers, `--permission-mode auto`), files with
+  `scp x pc:Downloads/`; all over Tailscale, which is the only way into the PC. The other way is
+  `ssh plint` (user `plint`) and `plint ask`, which runs a job headless here in auto mode without
+  `.env` in its environment. That way goes over the home network: Plint's Tailscale SSH takes port
+  22 on the tailnet and wants a browser check, so the PC's key is allowed from the LAN and its
+  Tailscale address only. Jobs from the PC go through Git Bash: Windows' own ssh.exe fed from
+  PowerShell sends no piped input. Only while the PC is on and awake; what you start there has no
+  window on his screen. A job either way runs as a fresh Claude that cannot ask him anything. His
+  desktop is his: ask before closing his programs or restarting it. Its PowerShell runs AllSigned
+  and his profile is unsigned, so the SSH login shell stays cmd and `plint pc` starts PowerShell
+  with -NoProfile. Setup and repair: `plint pc setup` (`scripts/pc.sh`, `pc-setup.ps1`; the PC's
+  CLAUDE.md section is `scripts/pc-claude.md`).
 - **Backups**: nightly 03:30 via Kopia to `BACKUP_PATH`. `plint backup` snapshots now.
 - **Notify Filip**: `plint notify "message"` (ntfy → phone). Use it when you finish something he
   asked for while away, or when something needs a decision.
