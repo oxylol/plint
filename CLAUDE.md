@@ -78,6 +78,7 @@ Ready-made:
 | speed | 8075 | Speedtest Tracker | stack `ops` |
 | stremio | 8095 | Stremio | stack `media` |
 | spider | 5260 | SpiderFoot: OSINT scans (README in `stacks/spider`) | stack `spider` |
+| tfwr | (static) | TFWR map: `docs/` of Filip's Farmer Was Replaced project, published by each `git push server master` from the PC to `data/tfwr/tfwr-tools.git` (`scripts/tfwr-post-receive`) | files served by Caddy |
 | games | 8080 | AMP game servers | native, user `amp` |
 | host | 9090 | Cockpit | native |
 

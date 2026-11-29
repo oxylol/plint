@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# Plint · the TFWR map. Filip's PC pushes tfwr-tools (his The Farmer Was Replaced project) to
+# data/tfwr/tfwr-tools.git; this hook publishes docs/ of the pushed master (map.html reads
+# status.json beside it) to data/tfwr/map, which Caddy serves at tfwr.$DOMAIN.
+# Installed as that repo's hooks/post-receive, a symlink to here. The swap is two renames on one
+# filesystem, so a reader never sees half a page.
+set -euo pipefail
+WEB=/opt/plint/data/tfwr/map
+while read -r _old new ref; do
+  case "$ref" in refs/heads/master|refs/heads/main) ;; *) continue ;; esac
+  [[ $new =~ ^0+$ ]] && continue
+  tmp=$(mktemp -d "$WEB.new.XXXXXX")
+  git archive "$new" docs | tar -x -C "$tmp"
+  [[ -f $tmp/docs/index.html ]] || cp "$tmp/docs/map.html" "$tmp/docs/index.html"
+  chmod -R a+rX "$tmp/docs"
+  rm -rf "$WEB.old"
+  [[ -d $WEB ]] && mv "$WEB" "$WEB.old"
+  mv "$tmp/docs" "$WEB"
+  rm -rf "$WEB.old" "$tmp"
+  echo "tfwr map published on Plint: $(git log -1 --format='%h %s' "$new")"
+done

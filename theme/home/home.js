@@ -185,13 +185,13 @@ function nights(){   // backups by the night they ran. Kopia keeps every night f
 const REG=[['EVERYDAY'],['games',8080,'Games',()=>{const s=D.games.servers,r=s.filter(x=>x.running);return r.length?r.length+' running · '+r.reduce((a,x)=>a+x.players,0)+' players':'AMP · '+s.length+' servers, all stopped'},'Games'],
  ['ai',5220,'Plint Chat','Claude Code from the phone',''],['ultron',5230,'Ultron','a companion you talk to','c:ultron'],['cnc',5178,'CNC Studio','G-code simulator','c:cnc-studio'],
  ['poly',5190,'Polybot','Polymarket, paper mode','c:polybot'],['stocks',5250,'Stocks','stock models, paper mode','c:stocks'],['accrete',5240,'Accrete','a star from dust','c:accrete'],['chimera',5270,'Chimera','a voice from a simulated airway','c:chimera'],['stremio',8095,'Stremio','movies & series','Stremio'],
- ['spider',5260,'SpiderFoot','OSINT scans','c:spiderfoot'],
+ ['spider',5260,'SpiderFoot','OSINT scans','c:spiderfoot'],['tfwr','','TFWR map','The Farmer Was Replaced, from the PC',''],
  ['HEALTH'],['status',3001,'Status',()=>'Uptime Kuma · '+upN()+' of '+mons().length+' up','c:uptime-kuma'],['dns',3000,'AdGuard',()=>{const d=dns24();return (d.q?(d.b/d.q*100).toFixed(1):'0')+' % blocked, last 24 h'},'DNS'],
  ['backup',51515,'Backups',()=>{const n=nights().last;return 'Kopia · last '+(n?dm(n.at)+' '+hm(n.at):'none')},'Backups'],['speed',8075,'Internet',()=>{const r=lastTest();return r?Math.round(r.down)+' down · '+Math.round(r.up)+' up':'no test yet'},'c:speedtest-tracker'],
  ['ntfy',8070,'Notifications','ntfy · messages to the phone','Notifications'],
  ['SYSTEM'],['host',9090,'Host','Cockpit · the machine','Host'],['stacks',5001,'Stacks',()=>'Dockge · '+D.system.stacks+' stacks','Stacks'],['metrics',8090,'Metrics','Beszel · history','Metrics']];
 $('#reg').innerHTML='<div class="rg">'+REG.map((r,i)=>r.length===1?`${i?'</div><div class="rg">':''}<h4>${r[0]}</h4>`:
- `<a href="${url(r[0])}" data-sub="${r[0]}"><span class="p">:${r[1]}</span><span class="n"><b>${r[2]}</b><small></small></span><span class="s"><span class="blk"></span><span class="st"></span></span></a>`).join('')+'</div>';
+ `<a href="${url(r[0])}" data-sub="${r[0]}"><span class="p">${r[1]?':'+r[1]:''}</span><span class="n"><b>${r[2]}</b><small></small></span><span class="s"><span class="blk"></span><span class="st"></span></span></a>`).join('')+'</div>';
 on('uptime system dns speedtest backups games',()=>REG.forEach(r=>{if(r.length===1)return;const a=$(`#reg a[data-sub="${r[0]}"]`),k=r[4];
   const up=!k?null:k.startsWith('c:')?runs(k.slice(2)):!!(mon(k)||{}).up;
   $('small',a).textContent=typeof r[3]==='function'?r[3]():r[3];

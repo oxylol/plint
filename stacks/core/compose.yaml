@@ -26,6 +26,8 @@ services:
       - ../../caddy:/etc/caddy:ro
       - ../../theme:/srv/_plint:ro
       - ../../data/theme:/srv/plint-data:ro
+      # The TFWR map: docs/ of each push from the PC (scripts/tfwr-post-receive).
+      - ../../data/tfwr:/srv/tfwr:ro
       - ../../data/caddy/data:/data
       - ../../data/caddy/config:/config
     healthcheck:

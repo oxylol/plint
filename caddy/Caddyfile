@@ -193,6 +193,15 @@
 		}
 	}
 
+	@tfwr host tfwr.{$DOMAIN}
+	handle @tfwr {
+		# The TFWR map: Filip's The Farmer Was Replaced project (tfwr-tools on his PC), docs/
+		# of each push (scripts/tfwr-post-receive). Static, own look; the page reads status.json.
+		header Cache-Control "no-cache"
+		root * /srv/tfwr/map
+		file_server
+	}
+
 	@spider host spider.{$DOMAIN}
 	handle @spider {
 		# SpiderFoot (stack spider): OSINT scans. Ready-made, its own look, no login.
