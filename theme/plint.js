@@ -62,6 +62,7 @@
     ["stocks", "stocks", "Stocks", 5250],
     ["accrete", "accrete", "Accrete", 5240],
     ["chimera", "chimera", "Chimera", 5270],
+    ["tract", "tract", "Tract", 5280],
     ["stremio", "stremio", "Stremio", 8095],
     ["spiderfoot", "spider", "SpiderFoot", 5260],
     ["tfwr", "tfwr", "TFWR map", ""],

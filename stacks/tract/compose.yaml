@@ -1,0 +1,45 @@
+# ─────────────────────────────────────────────────────────────
+#  Plint · tract stack
+#  Tract: a voice for Ultron from a simulated throat (VocalTractLab ported to
+#  Rust, English and singing), source in apps/tract. The container runs what the
+#  host built (apps/tract/build.sh: rustup's Rust on the host; it copies the
+#  server and the speaker file to apps/tract/deploy, so a later build or a new fit
+#  of the shapes never reaches this until the next build.sh), so it only needs the
+#  host's own Ubuntu: the page (apps/tract/site), POST /api/say (a line or a song
+#  in, a WAV out) and POST /v1/audio/speech, VoiceStudio's route, for Ultron.
+# ─────────────────────────────────────────────────────────────
+name: tract
+
+services:
+  tract:
+    image: ubuntu:24.04
+    container_name: tract
+    restart: unless-stopped
+    init: true
+    user: "${PUID:-1002}:${PGID:-1002}"
+    command: ["/app/tract-serve"]
+    ports:
+      - "127.0.0.1:5280:5280"
+    environment:
+      TZ: ${TZ}
+      HOST: 0.0.0.0
+      PORT: 5280
+      TRACT_SITE: /site
+      TRACT_SPEAKER: /app/tract.speaker
+      # one render at a time on three threads (the acoustics on one, the tract shapes worked out
+      # ahead on two); up to four more wait in line, the rest are told busy (503)
+      TRACT_JOBS: 1
+      TRACT_THREADS: 3
+    volumes:
+      - ../../apps/tract/deploy:/app:ro
+      - ../../apps/tract/site:/site:ro
+    read_only: true
+    tmpfs: [/tmp]
+    mem_limit: 512m
+    cpus: 3
+    networks:
+      - tract
+
+networks:
+  tract:
+    name: plint-tract

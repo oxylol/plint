@@ -61,6 +61,7 @@ Built here (source and README in `apps/<app>`):
 | ultron | 5230 | Ultron: a companion you talk to, in a cloned voice | stack `ultron` |
 | accrete | 5240 | Accrete: an incremental game, a star from dust | stack `accrete` |
 | chimera | 5270 | Chimera: a voice from a simulated airway, as a page and a text-to-speech API | stack `chimera` |
+| tract | 5280 | Tract: Ultron's new voice from a simulated throat (VocalTractLab in Rust), a page to type a line or a song | stack `tract` |
 | ai | 5220 | Plint Chat: Claude-style page that runs Claude Code on Silk models | native `plint-chat.service` |
 | (none) | 4141 | silk-router: localhost-only LLM proxy behind Plint Chat | stack `ai` |
 
@@ -100,7 +101,7 @@ table (Plint Table) is gone for good: its code was never pushed anywhere.
 ├── install.sh        one-shot bootstrap (idempotent)
 ├── bin/plint         the CLI: status · up/down/restart · logs · sync · update · backup · doctor · claude · notify · game · tv · pc · ask
 ├── .env              secrets + detected values (DOMAIN, SERVER_IP, keys). Never commit. Never print.
-├── stacks/<stack>/   one compose.yaml each: core · ops · media · cnc · poly · stocks · ultron · accrete · ai · spider · chimera
+├── stacks/<stack>/   one compose.yaml each: core · ops · media · cnc · poly · stocks · ultron · accrete · ai · spider · chimera · tract
 ├── apps/<app>/       what was built here, each with its README
 ├── caddy/Caddyfile   one site block per service; wildcard cert via Cloudflare DNS
 ├── theme/            Plint Terminal: plint.css/js (tokens, strip) · apps/<app>.css/js · home/ (the home page) · fonts/
@@ -163,6 +164,13 @@ What to know before touching one. The rest is in its README.
   experiment at a time against real speakers (`docs/hill-climb/README.md`; rig on the array,
   `apps/chimera/PLINT.md`), and Filip's ear decides. Not started: fitting a real voice to the
   controls. `apps/chimera/CLAUDE.md` and `AGENTS.md` are the upstream author's, not Filip's.
+- **Tract**: a voice for Ultron from scratch, not the Chimera fork: VocalTractLab ported to Rust bit for
+  bit, English and singing (`apps/tract/README.md`). Its own page first (type a line or a reply with
+  `<sing>` blocks, hear it, see the pitch line), Ultron later through `/v1/audio/speech`, VoiceStudio's
+  route. `tract-serve` (`crates/serve`) renders one at a time on three threads, four more wait, the rest
+  get a 503. Built on the host: `apps/tract/build.sh` (copies the server and the speaker file to
+  `apps/tract/deploy`), then `plint restart tract`. Checks: `cargo test -p tract-serve` and
+  `apps/tract/test/page.js` against a scratch server (its head says how).
 - **Plint Chat**: Chat and Code tabs; runs Claude Code on Plint, or on other computers through
   `plint-runner`, with models from silk-router (`SILK_API_KEY`; aliases auto-sonnet/haiku/opus;
   `apps/silk-router/silk-claude` runs Claude Code on it from a shell). Login code by ntfy; tool

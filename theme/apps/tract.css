@@ -1,0 +1,214 @@
+/* Tract in Plint Terminal. The page is ours (apps/tract/site) and has no sheet of its own: this one lays it out
+   and lights it. Two widths, each laid out on purpose:
+     phone  < 980   one column: the box, SPEAK, the examples, the song format folded, then what was said
+     PC    >= 980   the box and its helps on the left, what was said and this visit's list on the right
+   One light on black, no hue. What that leaves for meaning:
+     inverse  a fault (a song error, busy, the voice failed), the example in the box, the render playing in the list
+     lamps    a hollow lamp is a fold that is shut; a blinking one is a fault
+     lines    the pitch is the solid lit line; a sung stretch has a band of dots under it
+   Motion is stepped: the scanner while it renders, the pitch line plotting itself, the lights striking on. */
+
+*, *::before, *::after { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { background: var(--p-bg); color: var(--p-ink); }
+body {
+  margin: 0; min-height: 100vh; min-height: 100dvh;
+  padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(40px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+  font: 400 12px/1.5 var(--p-font); font-variant-numeric: tabular-nums; overflow-wrap: anywhere;
+}
+h1, h2, p, dl, dd, ol, figure, pre { margin: 0; }
+button { font: inherit; color: inherit; }
+a, button, summary { touch-action: manipulation; }
+button, summary, .p-btn, .chip { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+a:focus-visible, button:focus-visible, summary:focus-visible, textarea:focus-visible, .sc:focus-visible { outline: 1px solid var(--p-ink); outline-offset: 2px; }
+code { font: inherit; padding: 0 4px; box-shadow: inset 0 0 0 1px var(--p-faint); -webkit-box-decoration-break: clone; box-decoration-break: clone; white-space: nowrap; }
+.tr-head, .tr-main { max-width: 1320px; margin-left: auto; margin-right: auto; }
+
+/* labels: small caps, wide, dim */
+.k, .state, .pos, .r-note, .lg, .fg dt, .h-f, .h-n, .empty {
+  font: 400 9px/1.4 var(--p-font); letter-spacing: 0.16em; text-transform: uppercase; color: var(--p-ink2);
+}
+
+/* ── header: the Plint strip (put here by theme/apps/tract.js), the name ─────────────────────────────── */
+.tr-head { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; min-height: 44px; margin-bottom: 22px; }
+.tr-head #plint-pill { margin-right: 0; }
+.tr-head .who { order: 3; flex: 1 0 100%; min-width: 0; }
+.tr-head h1 { font: 600 15px/1 var(--p-font); letter-spacing: 0.2em; text-transform: uppercase; text-shadow: var(--p-glow); }
+.tr-head .sub { margin-top: 7px; font: 400 9.5px/1.3 var(--p-font); letter-spacing: 0.14em; text-transform: uppercase; color: var(--p-ink2); }
+@media (min-width: 560px) {
+  .tr-head { flex-wrap: nowrap; }
+  .tr-head .who { order: 0; flex: 1 1 auto; }
+}
+
+/* ── the two columns ─────────────────────────────────────────────────────────────────────────────────── */
+.tr-main { display: grid; grid-template-columns: minmax(0, 1fr); gap: 30px; }
+.tr-in, .tr-out { min-width: 0; }
+@media (min-width: 980px) {
+  .tr-main { grid-template-columns: minmax(340px, 500px) minmax(0, 1fr); gap: 48px; align-items: start; }
+}
+
+/* ── the box ─────────────────────────────────────────────────────────────────────────────────────────── */
+.lbl { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
+.cnt { flex: none; }
+.cnt.full { padding: 1px 6px; background: var(--p-ink); color: var(--p-bg); font-weight: 600; }
+/* a cut frame: the box is the frame's light, the field sits 1 px inside it */
+.box { padding: 1px; background: var(--p-faint); clip-path: var(--p-cut); }
+.box:focus-within { background: var(--p-ink); }
+textarea {
+  display: block; width: 100%; min-height: 156px; resize: vertical; margin: 0; padding: 12px 14px;
+  border: 0; border-radius: 0; outline: none; -webkit-appearance: none; appearance: none;
+  background: var(--p-bg); background-image: linear-gradient(rgba(var(--p-ph), 0.035), rgba(var(--p-ph), 0.035));
+  color: var(--p-ink); caret-color: var(--p-ink); clip-path: var(--p-cut);
+  font: 400 16px/1.55 var(--p-font);             /* 16 px: a phone zooms into anything smaller */
+}
+textarea:focus-visible { outline: none; }
+textarea::placeholder { color: var(--p-faint); }
+@media (hover: hover) and (pointer: fine) and (min-width: 980px) { textarea { font-size: 14px; } }   /* a PC with a mouse only */
+
+/* ── SPEAK and the scanner ───────────────────────────────────────────────────────────────────────────── */
+.go { display: flex; align-items: center; gap: 16px; margin-top: 12px; min-height: 48px; }
+#speak { flex: none; min-width: 150px; min-height: 48px; font-size: 12px; letter-spacing: 0.22em; }
+#speak:disabled { cursor: default; opacity: 0.32; }
+#speak:disabled:active { opacity: 0.32; }
+.state { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; min-width: 0; }
+.state b { font-weight: 600; color: var(--p-ink); text-shadow: var(--p-glow); }
+.scan { display: inline-flex; gap: 3px; }
+.scan i { display: block; width: 6px; height: 9px; box-shadow: inset 0 0 0 1px var(--p-faint); animation: tr-step 1.2s steps(1) infinite; animation-delay: calc(var(--i) * 0.1s); }
+/* each block is lit for a tenth of the round, one after the other: a light marching along */
+@keyframes tr-step {
+  0% { background: var(--p-ink); box-shadow: none; filter: drop-shadow(0 0 3px rgba(var(--p-ph), 0.7)); }
+  10% { background: none; box-shadow: inset 0 0 0 1px var(--p-faint); filter: none; }
+}
+
+/* ── a fault: inverse video, its lamp blinking; a song error shows its line with a caret ─────────────── */
+.fault { margin-top: 14px; padding: 12px 14px 13px; background: var(--p-ink); color: var(--p-bg); clip-path: var(--p-cut); text-shadow: none; }
+.f-h { display: flex; align-items: center; gap: 9px; font: 600 10.5px/1.4 var(--p-font); letter-spacing: 0.16em; text-transform: uppercase; }
+.f-h .p-blk { filter: none; }
+.f-m { margin-top: 8px; font: 400 12px/1.55 var(--p-font); }
+.f-x { margin-top: 10px; padding: 8px 10px; overflow-x: auto; box-shadow: inset 0 0 0 1px currentColor; font: 400 12px/1.45 var(--p-font); white-space: pre; scrollbar-width: none; }
+.f-x .caret { font-weight: 600; }
+
+/* ── the examples: blocks to tap; the one in the box is in inverse video ─────────────────────────────── */
+.ex { margin-top: 26px; }
+.ex .k { margin-bottom: 9px; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+/* outlined and cut like .p-btn.o: the block is the frame's light, ::before is the ground 1 px inside it */
+.chip {
+  position: relative; isolation: isolate; display: inline-flex; align-items: center; min-height: 36px; padding: 0 12px;
+  border: 0; border-radius: 0; cursor: pointer; background: var(--p-ink2); color: var(--p-ink); clip-path: var(--p-cut); --p-ch: 6px;
+  font: 600 10px/1 var(--p-font); letter-spacing: 0.14em; text-transform: uppercase;
+}
+.chip::before { content: ""; position: absolute; inset: 1px; background: var(--p-bg); clip-path: var(--p-cut); z-index: -1; }
+.chip[aria-pressed="true"], .chip:active { background: var(--p-ink); color: var(--p-bg); }
+.chip[aria-pressed="true"]::before, .chip:active::before { background: var(--p-ink); }
+@media (pointer: coarse), (max-width: 979px) { .chip { min-height: 44px; } }
+@media (hover: hover) and (pointer: fine) { .chip:hover { background: var(--p-ink); } }
+
+/* ── the song format, folded: a hollow lamp that lights when open ────────────────────────────────────── */
+.fold { margin-top: 24px; border-top: 1px solid var(--p-line); }
+@media (min-width: 980px) { .fold { border-bottom: 1px solid var(--p-line); } }   /* on a phone the rule above the result closes it */
+.fold > summary {
+  display: flex; align-items: center; gap: 10px; min-height: 44px; cursor: pointer; list-style: none;
+  font: 600 9.5px/1.4 var(--p-font); letter-spacing: 0.16em; text-transform: uppercase; color: var(--p-ink2);
+}
+.fold > summary::-webkit-details-marker { display: none; }
+.fold > summary::before { content: ""; flex: none; width: 8px; height: 11px; box-shadow: inset 0 0 0 1px currentColor; opacity: 0.6; }
+.fold[open] > summary { color: var(--p-ink); }
+.fold[open] > summary::before { background: var(--p-ink); box-shadow: none; opacity: 1; clip-path: polygon(3px 0, 100% 0, 100% calc(100% - 3px), calc(100% - 3px) 100%, 0 100%, 0 3px); filter: drop-shadow(0 0 4px rgba(var(--p-ph), 0.6)); }
+.fold > summary:active { opacity: 0.55; }
+.fold-b { padding: 2px 0 16px; }
+.fold-b > p { font: 400 12px/1.65 var(--p-font); color: var(--p-ink2); }
+.fold-b > p + .cheat, .cheat + p { margin-top: 12px; }
+.cheat > dt { padding-top: 10px; border-top: 1px solid var(--p-line); font: 600 12px/1.5 var(--p-font); color: var(--p-ink); }
+.cheat > dt:first-child { border-top: 0; padding-top: 0; }
+.cheat > dt code { box-shadow: none; padding: 0; white-space: normal; text-shadow: var(--p-glow); }
+.cheat > dd { margin: 3px 0 10px; font: 400 11.5px/1.6 var(--p-font); color: var(--p-ink2); }
+.cheat > dd code { color: var(--p-ink); }
+
+/* ── what was said ───────────────────────────────────────────────────────────────────────────────────── */
+.res { padding-top: 16px; border-top: 1px solid var(--p-line); }
+.empty { padding: 4px 0 8px; font-size: 10px; line-height: 1.7; }
+.empty::before { content: "> "; }
+.r-top { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 18px 28px; }
+.r-keys { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; }
+.play { min-width: 128px; min-height: 44px; }
+.play .ico { flex: none; width: 10px; height: 12px; background: currentColor; clip-path: polygon(0 0, 100% 50%, 0 100%); }
+.play.is-on .ico { clip-path: none; background: linear-gradient(90deg, currentColor 0 3px, transparent 3px 7px, currentColor 7px 10px); }
+.r-keys .dl { padding: 0 16px; }
+.pos { min-width: 10ch; }
+.figs { display: flex; margin-left: -14px; clip-path: inset(0 0 0 14px); }
+.fg { display: flex; flex-direction: column; justify-content: space-between; gap: 8px; min-width: 0; padding: 0 16px 0 14px; box-shadow: -1px 0 0 var(--p-line); }
+.fg dd { margin: 0; }
+.fig.p-num { display: inline-block; font-size: 30px; color: var(--p-ink); text-shadow: var(--p-glow); white-space: nowrap; }
+.fig.p-num sub { font-size: 10px; letter-spacing: 0.14em; color: var(--p-ink2); text-shadow: none; text-transform: uppercase; }
+.r-note { margin-top: 12px; }
+.said {
+  margin-top: 14px; padding-left: 12px; box-shadow: inset 1px 0 0 var(--p-faint);
+  font: 400 12.5px/1.6 var(--p-font); color: var(--p-ink);
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden;
+}
+@media (max-width: 559px) {
+  .r-top { gap: 16px; }
+  .figs { flex: 1 1 100%; }
+  .fg { flex: 1 1 0; padding-right: 8px; }
+  .fig.p-num { font-size: 24px; }
+}
+
+/* the pitch line: the solid lit line is the pitch, the words hang under it, the playhead walks along */
+.pitch { position: relative; margin-top: 18px; }
+.sc { overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; scrollbar-width: thin; }
+.plot { display: block; overflow: visible; }
+.plot .gr { stroke: var(--p-line); stroke-width: 1; shape-rendering: crispEdges; }
+.plot .bs { stroke: var(--p-faint); stroke-width: 1; shape-rendering: crispEdges; }
+.plot .ln { fill: none; stroke: var(--p-ink); stroke-width: 1.75; stroke-linejoin: round; stroke-linecap: round; filter: drop-shadow(0 0 3px rgba(var(--p-ph), 0.55)); }
+.plot pattern rect { fill: var(--p-ink); }
+.plot .sb { opacity: 0.75; }
+.plot .wt { stroke: var(--p-faint); stroke-width: 1; shape-rendering: crispEdges; }
+.plot .w { fill: var(--p-ink); font: 400 10px var(--p-font); letter-spacing: 0.02em; }
+.plot .w.sg { font-weight: 600; }
+.plot .st { stroke: var(--p-faint); stroke-width: 1; shape-rendering: crispEdges; }
+.plot .sl { fill: var(--p-ink2); font: 400 8.5px var(--p-font); letter-spacing: 0.12em; text-transform: uppercase; }
+.plot .ph { stroke: var(--p-ink); stroke-width: 1; shape-rendering: crispEdges; }
+.yax { position: absolute; left: 0; top: 0; pointer-events: none; }
+.yax span { position: absolute; left: 0; padding: 0 4px 0 0; background: var(--p-bg); font: 400 8.5px/12px var(--p-font); letter-spacing: 0.1em; text-transform: uppercase; color: var(--p-ink2); white-space: nowrap; }
+.lg { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 18px; margin-top: 8px; }
+.lg > span { display: inline-flex; align-items: center; gap: 7px; }
+.lg .lg-m { margin-left: auto; }
+.sw-ln { display: inline-block; width: 18px; border-top: 2px solid var(--p-ink); filter: drop-shadow(0 0 3px rgba(var(--p-ph), 0.6)); }
+.sw-sg { display: inline-block; width: 14px; height: 6px; background: var(--p-ink); opacity: 0.75;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='4' height='4'%3E%3Crect width='2' height='2'/%3E%3C/svg%3E");
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='4' height='4'%3E%3Crect width='2' height='2'/%3E%3C/svg%3E"); }
+/* a new render's line plots itself once, left to right, in steps */
+@keyframes tr-plot { from { clip-path: inset(-10px 100% -10px -10px); } to { clip-path: inset(-10px -10px -10px -10px); } }
+.pitch.is-new .plot { animation: tr-plot 0.6s steps(18) both; }
+
+/* ── this visit's renders ────────────────────────────────────────────────────────────────────────────── */
+.hist { margin-top: 30px; }
+.hist .k { margin-bottom: 8px; }
+.hist ol { list-style: none; padding: 0; }
+.h {
+  display: grid; grid-template-columns: 26px minmax(0, 1fr) auto; align-items: center; gap: 12px; width: 100%;
+  min-height: 44px; padding: 0 10px; border: 0; border-top: 1px solid var(--p-line); border-radius: 0; background: none; cursor: pointer; text-align: left;
+  font: 400 12px/1.4 var(--p-font); color: var(--p-ink);
+}
+.hist li:first-child .h { border-top: 0; }
+.h-t { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.h-f { white-space: nowrap; }
+.h[aria-current="true"] { background: var(--p-ink); color: var(--p-bg); clip-path: var(--p-cut); --p-ch: 6px; }
+.h[aria-current="true"] .h-n, .h[aria-current="true"] .h-f { color: var(--p-bg); }
+.h[aria-current="true"] + * { border-top: 0; }
+.hist li:has(.h[aria-current="true"]) + li .h { border-top-color: transparent; }
+.h:active { opacity: 0.55; }
+@media (hover: hover) and (pointer: fine) {
+  .h:not([aria-current="true"]):hover { background: rgba(var(--p-ph), 0.045); }
+  .dl:hover { color: var(--p-bg); }
+  .dl:hover::before { background: var(--p-ink); }
+}
+
+.nojs { color: var(--p-ink2); }
+
+@media (prefers-reduced-motion: reduce) {
+  .scan i { animation: none; }
+  .scan i:first-child { background: var(--p-ink); box-shadow: none; }
+  .pitch.is-new .plot { animation: none; }
+}

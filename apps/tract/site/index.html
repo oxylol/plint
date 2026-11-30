@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="theme-color" content="#0f0e11">
+<meta name="color-scheme" content="dark">
+<meta name="referrer" content="same-origin">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Tract">
+<title>Tract</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' fill='%230f0e11'/%3E%3Cpath d='M6 40h10l6-14 8 22 8-30 6 20h14' fill='none' stroke='%23e4f8ea' stroke-width='5'/%3E%3C/svg%3E">
+</head>
+<body>
+<!-- Tract's page: type a line or a song, hear the simulated throat say it. It talks to POST /api/say?plan=1
+     (apps/tract/crates/serve) and nothing else. The look (Plint Terminal) and the layout are
+     theme/apps/tract.css, slipped in before </head> by Caddy with the Plint strip. -->
+<header class="tr-head">
+  <div class="who">
+    <h1>Tract</h1>
+    <p class="sub"><span class="p-ru" aria-hidden="true">ТРАКТ // </span>A voice from a simulated throat</p>
+  </div>
+</header>
+
+<main class="tr-main">
+  <section class="tr-in" aria-label="What to say">
+    <div class="lbl">
+      <label class="k" for="text">A line, or a reply with a song</label>
+      <span class="k cnt" id="count">0 / 1000</span>
+    </div>
+    <div class="box"><textarea id="text" maxlength="1000" rows="6" spellcheck="false" autocomplete="off" enterkeyhint="enter"
+      placeholder="Type what he says. Sing with &lt;sing tempo=90&gt;day(G3)&lt;/sing&gt;"></textarea></div>
+    <div class="go">
+      <button type="button" class="p-btn" id="speak" disabled>Speak</button>
+      <p class="state" id="state" aria-live="polite"></p>
+    </div>
+    <div class="fault" id="fault" role="alert" hidden></div>
+
+    <div class="ex">
+      <p class="k">Examples</p>
+      <div class="chips" id="examples"></div>
+    </div>
+
+    <details class="fold" id="cheat">
+      <summary>The song format</summary>
+      <div class="fold-b">
+        <p>Everything outside <code>&lt;sing&gt;</code> … <code>&lt;/sing&gt;</code> is spoken, so a reply can talk, sing and talk again.</p>
+        <dl class="cheat">
+          <dt><code>&lt;sing tempo=90 time=3/4&gt;</code></dt><dd>Beats a minute and the time signature, both optional; <code>transpose=-2</code> moves it in semitones.</dd>
+          <dt><code>day(G3)</code></dt><dd>A word, then its notes in parentheses: one note a syllable. Every word needs notes.</dd>
+          <dt><code>Dai-sy(G3 E3)</code></dt><dd>Hyphens split a word into its syllables, one part a note.</dd>
+          <dt><code>C4 · C3 · G2</code></dt><dd>Middle C, the C below it, the G below that. His voice sits from G2 to D4. A note without an octave is the one nearest the note before.</dd>
+          <dt><code>G3:2 · Eb3:1.5 · F#3:1/2</code></dt><dd>Length in beats after a colon; none is one beat. <code>#</code> sharp, <code>b</code> flat.</dd>
+          <dt><code>oh(C3-E3-G3:2)</code></dt><dd>A slur: one syllable over several notes.</dd>
+          <dt><code>(r) · (r:2)</code></dt><dd>A rest of one beat, of two.</dd>
+          <dt><code>(p) (mf) (f) (cresc) (dim)</code></dt><dd>Loudness from there on: <code>pp p mp mf f ff</code>; <code>cresc</code> and <code>dim</code> grow or fade to the next mark. It starts at <code>mf</code>.</dd>
+          <dt><code>|</code></dt><dd>A bar line, optional. With <code>time=</code> set, every bar must hold its beats, so a miscount is caught.</dd>
+        </dl>
+        <p>Without <code>transpose</code> a song is moved by whole octaves to sit near C3, where he sings. A song that cannot be sung is shown with its line and column.</p>
+      </div>
+    </details>
+  </section>
+
+  <section class="tr-out" aria-label="What was said">
+    <div class="res" id="result">
+      <p class="empty">Nothing said yet. Type a line or tap an example, then SPEAK.</p>
+    </div>
+    <div class="hist" id="hist" hidden>
+      <h2 class="k">This session</h2>
+      <ol id="history"></ol>
+    </div>
+  </section>
+</main>
+
+<audio id="audio" preload="auto"></audio>
+<noscript><p class="nojs">This page needs JavaScript.</p></noscript>
+<script src="page.js" defer></script>
+</body>
+</html>

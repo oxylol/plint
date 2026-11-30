@@ -1,1 +1,3 @@
 target/
+# what the tract stack runs: built by build.sh, never committed
+deploy/
