@@ -67,6 +67,7 @@ brief for every part of that port.
 - Your worktree may start from an older commit than `main`: begin with `git merge --ff-only main`
   (the local `main` branch; ported parts are there).
 
+- `data/` is git-ignored across the whole repo: never name a folder `data`.
 - Several parts are ported at the same time, each in its own git worktree. Touch only your own
   files (`src/<part>.rs`, `tests/<part>.rs`, `reference/oracle/<part>.cpp`). If you need something
   from a part that is not ported yet, say so in your report instead of writing it yourself; if you
