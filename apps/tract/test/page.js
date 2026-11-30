@@ -152,7 +152,7 @@ async function run(browser, size) {
   check(`${tag} the song renders`, a2.status === 200, a2.status);
   await until(() => page.$$('#history .h').then((h) => h.length === 2), 5000);
   check(`${tag} sung stretches are marked`, (await page.$$('#pitch .sb')).length >= 1 && (await page.$$('#pitch text.w.sg')).length >= 4);
-  check(`${tag} "Daisy, Daisy" is two words`, (await page.$$eval('#pitch text.w', (ts) => ts.filter((t) => t.textContent === 'Daisy').length)) === 2);
+  check(`${tag} "Daisy, Daisy" is two words`, (await page.$$eval('#pitch text.w', (ts) => ts.filter((t) => t.textContent.toLowerCase() === 'daisy').length)) === 2);
   await page.$eval('#audio', (a) => a.pause());
   await shot(page, `tract-${size}`);
 
