@@ -30,6 +30,12 @@ brief for every part of that port.
 - `float` literals and `float` variables in the C++ stay `f32`, converted where the C++ converts.
 - `std::mt19937` and `std::normal_distribution` (libstdc++) are ported exactly, including
   libstdc++'s `generate_canonical` and the polar method with its cached second value.
+- LLVM rewrites `2.0_f64.powf(x)` (a power-of-two base) into `exp2(x)`, which rounds differently
+  from glibc's `pow`: wrap the base in `std::hint::black_box`. Check any constant base the same way.
+- `std::complex<double>` is `signal::ComplexValue`, which does what GCC does (`__muldc3`, `__divdc3`,
+  `cexp`). Add what you need there the same way (glibc `csqrt`, `csinh`, `ccosh` …).
+- Conversions to `int`/`short` that can be out of range: `signal::double_to_int`/`double_to_short`
+  (x86 behaviour), not `as` (which saturates).
 - `rand()` is glibc's `random()` (TYPE_3 additive feedback); port it exactly if a part uses it.
 - `M_PI` and VocalTractLab's own constants are in `constants.rs`.
 
@@ -57,6 +63,9 @@ brief for every part of that port.
   in your files.
 
 ## Working beside others
+
+- Your worktree may start from an older commit than `main`: begin with `git merge --ff-only main`
+  (the local `main` branch; ported parts are there).
 
 - Several parts are ported at the same time, each in its own git worktree. Touch only your own
   files (`src/<part>.rs`, `tests/<part>.rs`, `reference/oracle/<part>.cpp`). If you need something
