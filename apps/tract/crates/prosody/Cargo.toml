@@ -1,0 +1,13 @@
+[package]
+name = "prosody"
+version = "0.1.0"
+description = "Intonation and singing for the tract voice: F0 and loudness tracks at 400 Hz from an english::Utterance (ToBI targets after Jilka, Möhler and Dogil 1999), and a small song format"
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+english = { path = "../english" }
+
+[[bin]]
+name = "prosody-cli"
+path = "src/bin/prosody-cli.rs"
