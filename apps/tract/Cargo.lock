@@ -14,5 +14,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "voice"
+version = "0.1.0"
+dependencies = [
+ "vtl",
+]
+
+[[package]]
 name = "vtl"
 version = "0.1.0"

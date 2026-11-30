@@ -26,6 +26,9 @@ same song format.
   Ultron's measured pitch and pace), a loudness track, and the song format (`SONG.md`:
   `<sing tempo=90>Dai-sy(G3:3 E3:3)</sing>` inside a reply), all as tracks at 400 Hz.
   `prosody-cli "a line"`.
+- `crates/voice`: the vocal tract shapes English needs, fitted to measured formants of American
+  men and added to JD3 in `speaker/tract.speaker` (`fit_shapes` makes it again); `SHAPES.md` has
+  the sources, the results and which shapes and gestures make each English phone.
 - `reference/`: builds the C++ at a pinned commit, with one oracle program per part that prints what
   the C++ computes. Only for the tests; nothing of it is shipped.
 - `tools/`: `voice_stats.py` (pitch, range and pace of a WAV), `asr.py` (which words a recogniser

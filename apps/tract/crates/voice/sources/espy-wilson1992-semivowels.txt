@@ -1,0 +1,20 @@
+# Espy-Wilson, C. Y. (1992). Acoustic measures for linguistic features distinguishing the
+# semivowels /w j r l/ in American English. J. Acoust. Soc. Am. 92(2), 736-757.
+# Fetched 2026-11-30 from https://scl.umd.edu/files/2019/11/journal_espy_jasa_92.pdf
+#
+# Table VI: formant frequencies (Hz) of the semivowels averaged across all speakers: two men
+# (from the Midwest) and two women (from the Northeast), 233 polysyllabic words in the carrier
+# "___ pa". Measured where the tract is most constricted: /w/ and /l/ at the F2 minimum, /j/ at
+# the F2 maximum, /r/ at the F3 minimum. The paper gives no means for men alone.
+#
+# position     semivowel  F1   F2    F3    F4
+prevocalic     w          381   848  2320  3525
+prevocalic     l          399  1074  2553  3767
+prevocalic     r          419  1285  1779  3350
+prevocalic     j          317  2142  2827  3661
+intervocalic   w          349   771  2340  3508
+intervocalic   l          445  1060  2640  3762
+intervocalic   r          460  1240  1720  3433
+intervocalic   j          361  2270  2920  3824
+postvocalic    l          465   898  2630  3650
+postvocalic    r          503  1300  1830  3391

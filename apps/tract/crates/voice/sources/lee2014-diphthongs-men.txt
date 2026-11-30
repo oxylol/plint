@@ -1,0 +1,22 @@
+# Lee, S., Potamianos, A. & Narayanan, S. (2014). Developmental acoustic study of American English
+# diphthongs. J. Acoust. Soc. Am. 136(4), 1880-1894. doi:10.1121/1.4894799
+# Fetched 2026-11-30 from https://sail.usc.edu/publications/files/LeePotamianosNarayanan-diphthongs-JASA2014.pdf
+#
+# Table IV (male speakers), the adult row ("19+": 29 men aged 25-50, most from Missouri and
+# Illinois), mean formant frequencies in Hz (standard deviation in parentheses in the paper,
+# left out here). Words: bait, bite, pout, boat, boys in "I say uh ___ again". Formants by
+# PRAAT LPC, tracks resampled to 20 points; "onset" is the mean of the first two points and
+# "offset" the mean of the last two (each about 10% of the diphthong's duration).
+# Tokens: EY 55, AY 53, AW 50, OW 34, OY 31.
+#
+# diphthong  point   F1    F2    F3
+EY  onset   506  1936  2686
+EY  offset  324  2308  2886
+AY  onset   728  1271  2564
+AY  offset  411  2136  2753
+AW  onset   781  1447  2551
+AW  offset  567  1142  2659
+OW  onset   599  1439  2823
+OW  offset  431  1431  2709
+OY  onset   536  1006  2768
+OY  offset  367  2002  2765
