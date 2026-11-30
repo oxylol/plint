@@ -715,9 +715,9 @@ fn decimal_is_exact_subnormal(digits: &[u8], exp10: i64) -> bool {
     true
 }
 
-/// A hexadecimal float after "0x" as glibc's strtod reads it: Some(Some(x)), Some(None) for
-/// ERANGE, or None if there is no hex digit (then strtod reads just the "0").
-fn parse_hex_float(b: &[u8], negative: bool) -> Option<Option<f64>> {
+/// A hexadecimal float after "0x" as glibc's strtod reads it: Some((x, erange)), or None if
+/// there is no hex digit (then strtod reads just the "0").
+fn parse_hex_float(b: &[u8], negative: bool) -> Option<(f64, bool)> {
     let hex = |c: u8| (c as char).to_digit(16);
     let mut i = 0;
     let mut mant: u64 = 0;
@@ -780,7 +780,7 @@ fn parse_hex_float(b: &[u8], negative: bool) -> Option<Option<f64>> {
 
     let sign = if negative { -1.0 } else { 1.0 };
     if mant == 0 {
-        return Some(Some(sign * 0.0));
+        return Some((sign * 0.0, false));
     }
 
     // value = mant * 2^exp2, in [2^e, 2^(e+1)).
@@ -812,25 +812,40 @@ fn parse_hex_float(b: &[u8], negative: bool) -> Option<Option<f64>> {
             e += 1;
         }
         if e > 1023 {
-            return Some(None); // overflow: ERANGE
+            return Some((sign * f64::INFINITY, true)); // overflow: HUGE_VAL, ERANGE
         }
         let bits = ((e + 1023) as u64) << 52 | (kept & ((1u64 << 52) - 1));
-        return Some(Some(sign * f64::from_bits(bits)));
+        return Some((sign * f64::from_bits(bits), false));
     }
 
     // Subnormal: tiny unless rounding to 53 bits carries it to 2^-1022.
     let tiny = !(e == -1023 && round(53).2);
     let (kept, inexact, _) = round(e + 1075);
-    if tiny && inexact {
-        return Some(None); // underflow: ERANGE
-    }
-    Some(Some(sign * f64::from_bits(kept)))
+    // Underflow: the rounded value, and ERANGE.
+    Some((sign * f64::from_bits(kept), tiny && inexact))
 }
 
 /// std::stod (glibc strtod, then the ERANGE check): None where it throws.
+fn cpp_stod(s: &str) -> Option<f64> {
+    match c_strtod(s) {
+        Some((x, false)) => Some(x),
+        _ => None,
+    }
+}
+
+/// C atof() (glibc strtod without an error check): 0 where nothing converts, and what strtod
+/// returns on ERANGE (HUGE_VAL, or the rounded tiny value).
+pub fn c_atof(s: &str) -> f64 {
+    match c_strtod(s) {
+        Some((x, _)) => x,
+        None => 0.0,
+    }
+}
+
+/// glibc strtod: Some((value, ERANGE)), or None if nothing converts.
 // Not modelled: the payload of "nan(...)", and the ERANGE of a value just below 2^-1022 that
 // rounds up to it.
-fn cpp_stod(s: &str) -> Option<f64> {
+fn c_strtod(s: &str) -> Option<(f64, bool)> {
     let b = c_str(s);
     let mut i = 0;
     while i < b.len() && is_c_space(b[i]) {
@@ -845,14 +860,14 @@ fn cpp_stod(s: &str) -> Option<f64> {
     let sign = if negative { -1.0 } else { 1.0 };
 
     if starts_with_ignore_case(rest, "inf") {
-        return Some(sign * f64::INFINITY);
+        return Some((sign * f64::INFINITY, false));
     }
     if starts_with_ignore_case(rest, "nan") {
-        return Some(if negative { -f64::NAN } else { f64::NAN });
+        return Some((if negative { -f64::NAN } else { f64::NAN }, false));
     }
     if rest.len() >= 2 && rest[0] == b'0' && (rest[1] == b'x' || rest[1] == b'X') {
         if let Some(r) = parse_hex_float(&rest[2..], negative) {
-            return r;
+            return Some(r);
         }
     }
 
@@ -901,25 +916,22 @@ fn cpp_stod(s: &str) -> Option<f64> {
     let x: f64 = text.parse().unwrap();
 
     // ERANGE: overflow, or a tiny result that is not exact.
-    if x.is_infinite() {
-        return None;
-    }
+    let mut erange = x.is_infinite();
     let first = digits.iter().position(|&d| d != 0);
     if let Some(first) = first {
         if x == 0.0 {
-            return None;
-        }
-        if x < f64::MIN_POSITIVE {
+            erange = true;
+        } else if x < f64::MIN_POSITIVE {
             let last = digits.iter().rposition(|&d| d != 0).unwrap();
             let sig = &digits[first..=last];
             let e = exp10 + (digits.len() - 1 - last) as i64;
             if !decimal_is_exact_subnormal(sig, e) {
-                return None;
+                erange = true;
             }
         }
     }
 
-    Some(sign * x)
+    Some((sign * x, erange))
 }
 
 impl XmlNode {
