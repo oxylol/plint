@@ -269,9 +269,10 @@ glottal stop: they are gestures and glottal shapes JD3 has.
 
 ## What this does not do, and what was not checked
 
-- No English gestural score yet: these are the shapes and the table above, not the builder that
-  turns `crates/english` phones into a score (timing, overlap, the flap's short closure, the
-  glides' transitions). Nothing here has been heard in running speech.
+- The English gestural score is `src/score.rs` (it follows the table above, with three
+  departures found by listening: /ɹ/ also puts en-ER on the vowel tier, affricates release
+  straight into their fricative, short fricatives get longer gestures); how it sounds in running
+  speech, and what the recogniser makes of it: `LISTEN.md`.
 - The consonants are fitted on the formants that define them; the others follow the articulation
   (in their context) and were not measured: Espy-Wilson gives means over all contexts, not per
   context vowel, and over two men and two women, scaled to men.

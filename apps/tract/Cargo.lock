@@ -17,6 +17,8 @@ dependencies = [
 name = "voice"
 version = "0.1.0"
 dependencies = [
+ "english",
+ "prosody",
  "vtl",
 ]
 

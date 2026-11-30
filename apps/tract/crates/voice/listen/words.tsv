@@ -1,0 +1,27 @@
+# 24 words in the carrier phrase "Say ___ again.", together every vowel and every consonant of
+# General American: i ɪ eɪ ɛ æ ɑ ɔ oʊ ʊ u ʌ ɝ aɪ aʊ ɔɪ (and ɚ ə), p b t d k g f v θ ð s z ʃ ʒ h
+# tʃ dʒ m n ŋ l ɹ w j. The comment after each line is what it adds.
+w01	Say beat again.	b i t
+w02	Say bit again.	ɪ
+w03	Say bait again.	eɪ
+w04	Say wet again.	w ɛ
+w05	Say rat again.	ɹ æ
+w06	Say pot again.	p ɑ
+w07	Say caught again.	k ɔ
+w08	Say goat again.	ɡ oʊ
+w09	Say book again.	ʊ
+w10	Say food again.	f u d
+w11	Say cut again.	ʌ
+w12	Say bird again.	ɝ
+w13	Say five again.	aɪ v
+w14	Say house again.	h aʊ s
+w15	Say boy again.	ɔɪ
+w16	Say thin again.	θ n
+w17	Say these again.	ð z
+w18	Say shoe again.	ʃ
+w19	Say measure again.	m ʒ ɚ
+w20	Say church again.	tʃ
+w21	Say judge again.	dʒ
+w22	Say sing again.	ŋ
+w23	Say yellow again.	j l
+w24	Say dog again.	d ɡ

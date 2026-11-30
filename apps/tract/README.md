@@ -28,11 +28,20 @@ same song format.
   `prosody-cli "a line"`.
 - `crates/voice`: the vocal tract shapes English needs, fitted to measured formants of American
   men and added to JD3 in `speaker/tract.speaker` (`fit_shapes` makes it again); `SHAPES.md` has
-  the sources, the results and which shapes and gestures make each English phone.
+  the sources, the results and which shapes and gestures make each English phone. And the voice
+  itself: `score.rs` turns prosody's timed phones into an English gestural score (VTL's own
+  builder's rules where they are not German), `render.rs` cuts a reply at its pauses, builds a
+  score per stretch, replaces F0 with prosody's track and scales the lung pressure with its
+  loudness, and synthesises on several threads as it streams. `Voice::render` /
+  `render_stream` / `plan` is the interface; `say "text" -o out.wav` the command line.
+  `LISTEN.md`: the recogniser's word error rates and what each change did, pitch and pace, the
+  singing, the speed.
 - `reference/`: builds the C++ at a pinned commit, with one oracle program per part that prints what
   the C++ computes. Only for the tests; nothing of it is shipped.
 - `tools/`: `voice_stats.py` (pitch, range and pace of a WAV), `asr.py` (which words a recogniser
-  hears, and the word error rate).
+  hears, and the word error rate), `listen.sh` and `wer_sets.py` (the listening sets, rendered
+  and scored), `sing_check.py` (a song's notes and onsets), `phone_stats.py` (each phone of a
+  render in numbers).
 
 ## Running the checks
 
@@ -42,6 +51,10 @@ CARGO_TARGET_DIR=/mnt/storage/plint/tract/target ~/.cargo/bin/cargo test -- --te
 # speed on 1-4 threads (seconds of computing per second of audio, time to the first block):
 CARGO_TARGET_DIR=/mnt/storage/plint/tract/target ~/.cargo/bin/cargo test --release -p vtl --test parallel -- --ignored --nocapture
 /mnt/storage/plint/tract/asr/.venv/bin/python apps/tract/tools/asr.py file.wav="the words"
+# speak, and the listening sets (crates/voice/LISTEN.md):
+CARGO_TARGET_DIR=/mnt/storage/plint/tract/target-say ~/.cargo/bin/cargo build --release -p voice --bins
+/mnt/storage/plint/tract/target-say/release/say "There are no strings on me." -o out.wav
+apps/tract/tools/listen.sh /tmp/listen
 ```
 
 Use `~/.cargo/bin/cargo` (rustup's Rust); the one in /usr/bin is too old. Big things live on the

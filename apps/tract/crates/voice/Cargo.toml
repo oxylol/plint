@@ -1,13 +1,19 @@
 [package]
 name = "voice"
 version = "0.1.0"
-description = "General American English vocal tract shapes for VocalTractLab's JD3 speaker, fitted to measured formants"
+description = "The English voice of Tract: VocalTractLab's JD3 with General American shapes fitted to measured formants, an English gestural score, and the render from text (speech and song) to audio"
 edition.workspace = true
 license.workspace = true
 
 [dependencies]
 vtl = { path = "../vtl" }
+english = { path = "../english" }
+prosody = { path = "../prosody" }
 
 [[bin]]
 name = "fit_shapes"
 path = "src/bin/fit_shapes.rs"
+
+[[bin]]
+name = "say"
+path = "src/bin/say.rs"
