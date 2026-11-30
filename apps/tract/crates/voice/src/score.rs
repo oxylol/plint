@@ -138,6 +138,9 @@ pub struct ScoreOptions {
     pub r_vowel: bool,
     /// LX (dark /l/ in a coda) puts en-UH on the vowel tier.
     pub dark_l_vowel: bool,
+    /// Aspirated stops release at the end of their segment and aspirate into the next (Klatt's
+    /// timing) instead of releasing a VOT before it (VTL's).
+    pub aspiration_in_vowel: bool,
 }
 
 impl Default for ScoreOptions {
@@ -169,6 +172,7 @@ impl Default for ScoreOptions {
             approx_tau_s: TAU,
             r_vowel: true,
             dark_l_vowel: false,
+            aspiration_in_vowel: false,
         }
     }
 }
@@ -216,6 +220,7 @@ impl ScoreOptions {
             "approx_tau_s" => self.approx_tau_s = one()?,
             "r_vowel" => self.r_vowel = one()? != 0.0,
             "dark_l_vowel" => self.dark_l_vowel = one()? != 0.0,
+            "aspiration_in_vowel" => self.aspiration_in_vowel = one()? != 0.0,
             _ => return Err(format!("no score setting {key}")),
         }
         Ok(())
@@ -662,7 +667,12 @@ fn closures(score: &mut GesturalScore, segs: &[Seg], opts: &ScoreOptions) {
                     Release::Voiced => opts.vot_voiced_s[place],
                 };
                 let mut closure_begin = s.begin;
-                let mut closure_end = s.end - vot;
+                // Klatt's durations (crates/english) put an aspirated stop's aspiration in the
+                // vowel after it (rule 11 lengthens that vowel by 25 ms), VTL's builder puts it in
+                // the stop: with Klatt's timing the closure is the stop's segment and the VOT runs
+                // into the next one.
+                let aspiration_after = release == Release::Aspirated && opts.aspiration_in_vowel && !next_fric;
+                let mut closure_end = if aspiration_after { s.end } else { s.end - vot };
                 // VTL: the closure at least half the segment and 20 ms.
                 let d = s.dur();
                 if closure_end - closure_begin < 0.5 * d {
@@ -680,6 +690,9 @@ fn closures(score: &mut GesturalScore, segs: &[Seg], opts: &ScoreOptions) {
                 }
                 let glottal_begin = closure_begin - 0.010;
                 let mut glottal_end = match release {
+                    // VTL: the glottis closes from 40 ms before the end (the VOT less 40 ms after
+                    // the release).
+                    Release::Aspirated if aspiration_after => closure_end + vot - 0.040,
                     Release::Aspirated | Release::Voiced => s.end - 0.040,
                     Release::Plain => closure_end + opts.unaspirated_glottal_s,
                 };

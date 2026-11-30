@@ -53,9 +53,11 @@ WER per set, errors/words. Each line is the one before it plus the change.
 | e09 | ... 50 ms earlier. Rejected | 0.171 (41) | 0.069 (8) | 0.639 (46) |
 | e10 | (from e08) /ɹ/ also puts en-ER on the vowel tier. The probe showed why /ɹ/ was weak: F3 only fell to about 2100 Hz (target 1665) in "breeze", because a consonant overlapping another controls only its own articulator (VTL), so the bunched tongue of /ɹ/ was averaged with the B's shape until 20 ms before the vowel took over. With en-ER on the vowel tier F3 reaches about 1870 Hz and the r-colouring lasts into the vowel. Kept: "breeze", "read verse", "rat" heard | **0.138 (33)** | **0.043 (5)** | **0.611 (44)** |
 | e11 | dark /l/ (LX) also puts en-UH on the vowel tier. Same words heard; not kept | 0.138 (33) | 0.043 (5) | 0.611 (44) |
+| e12 | e10 again, from the committed defaults and `tools/listen.sh` | 0.138 (33) | 0.043 (5) | 0.611 (44) |
+| e13 | aspirated stops release at the end of their segment and aspirate into the vowel (Klatt's durations count the aspiration in the vowel, rule 11; VTL's builder in the stop, so P_h T_h K_h get closures of only 25-35 ms). Rejected: "the tall rider" heard "the tolerator", "clear spring" "Glierspring"; the carrier words gained 3 | 0.175 (42) | 0.043 (5) | 0.569 (41) |
 
-The defaults of `ScoreOptions` are e10. Start to end: Harvard 16.3% → 13.8%, Ultron 8.6% →
-4.3%, carrier words 90% → 61%.
+The defaults of `ScoreOptions` are e10 (= e12). Start to end: Harvard 16.3% → 13.8%, Ultron
+8.6% → 4.3%, carrier words 90% → 61%.
 
 Tried on smaller probe sets and not taken further (no gain or worse): faster articulators (the
 time constants of lips, tongue tip and body divided by 1.5 or 3), shorter VOTs for B D G
@@ -76,7 +78,11 @@ closure of /b/ (the recogniser still heard "Save it again" for "Say beat again")
   The target words themselves: 6 of 24 exactly, and "rat" as "red", "caught" as "card", "dog"
   as "talk", "yellow" as "hello", "wet" as "word", "cut" as "God", "pot" as "part". "Beat
   again" alone is heard right, "I said beat again" too: the frame's "Say" + consonant is what
-  goes wrong, not the word. Voiced stops in clusters still sound voiceless ("Big dogs bark":
+  goes wrong, not the word. In "I said ___ again." (a diagnostic, not one of the sets) 11 of
+  24 target words are heard; the misses are /ʌ ɑ ɔ/ swapped ("cut" as "card", "caught" as
+  "cut", "pot" as "part"), "bait" as "wait", "bit" as "it", "bird" as "word", "goat" as
+  "code" (the flapped T of "goat again", right for American English), and short words lost
+  between "said" and "again". Voiced stops in clusters still sound voiceless ("Big dogs bark":
   "TikTok's back"): their closures are silent, as the oral pressure reaches the lung pressure
   within 5 ms of the closure in this tube model.
 
