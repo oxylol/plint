@@ -18,6 +18,10 @@ same song format.
 - `crates/english`: American English text front end: normalisation, phrasing, CMUdict with NRL
   letter-to-sound for the rest, weak forms, syllables (and hyphenated lyrics), allophones (flap,
   aspiration, dark l, syllabic n/l, glottal stop), Klatt's duration rules. `english-cli "a line"`.
+- `crates/prosody`: the melody. Speech intonation (ToBI targets after Jilka, Möhler & Dogil, set to
+  Ultron's measured pitch and pace), a loudness track, and the song format (`SONG.md`:
+  `<sing tempo=90>Dai-sy(G3:3 E3:3)</sing>` inside a reply), all as tracks at 400 Hz.
+  `prosody-cli "a line"`.
 - `reference/`: builds the C++ at a pinned commit, with one oracle program per part that prints what
   the C++ computes. Only for the tests; nothing of it is shipped.
 - `tools/`: `voice_stats.py` (pitch, range and pace of a WAV), `asr.py` (which words a recogniser
