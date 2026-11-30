@@ -283,6 +283,312 @@ fn cexp(z: ComplexValue) -> ComplexValue {
     }
 }
 
+// libstdc++ hands std::sqrt, std::cosh and std::sinh of a complex<double> to GCC's
+// __builtin_csqrt, __builtin_ccosh and __builtin_csinh (_GLIBCXX_USE_C99_COMPLEX), which at -O2
+// are calls to glibc's csqrt, ccosh and csinh (TlModel.o calls exactly these). Below are those
+// three as glibc 2.39 has them (math/s_c*_template.c, double).
+
+impl ComplexValue {
+    /// std::sqrt: glibc's csqrt.
+    pub fn sqrt(self) -> Self {
+        csqrt(self)
+    }
+
+    /// std::cosh: glibc's ccosh.
+    pub fn cosh(self) -> Self {
+        ccosh(self)
+    }
+
+    /// std::sinh: glibc's csinh.
+    pub fn sinh(self) -> Self {
+        csinh(self)
+    }
+}
+
+// glibc's FP_* classes, which the templates compare with < and >: FP_NAN 0, FP_INFINITE 1,
+// FP_ZERO 2, FP_SUBNORMAL 3, FP_NORMAL 4.
+const FP_NAN: i32 = 0;
+const FP_INFINITE: i32 = 1;
+const FP_ZERO: i32 = 2;
+
+fn fpclassify(x: f64) -> i32 {
+    match x.classify() {
+        std::num::FpCategory::Nan => FP_NAN,
+        std::num::FpCategory::Infinite => FP_INFINITE,
+        std::num::FpCategory::Zero => FP_ZERO,
+        std::num::FpCategory::Subnormal => 3,
+        std::num::FpCategory::Normal => 4,
+    }
+}
+
+/// glibc's scalbn (sysdeps/ieee754/dbl-64/s_scalbn.c).
+fn scalbn(mut x: f64, n: i32) -> f64 {
+    const TWO54: f64 = 1.80143985094819840000e+16;
+    const TWOM54: f64 = 5.55111512312578270212e-17;
+    const HUGE: f64 = 1.0e+300;
+    const TINY: f64 = 1.0e-300;
+    const KEEP: u64 = 0x800f_ffff_ffff_ffff; // sign and mantissa
+
+    let mut ix = x.to_bits();
+    let mut k = ((ix >> 52) & 0x7ff) as i64; // extract exponent
+    if k == 0 {
+        // 0 or subnormal x
+        if (ix & 0x000f_ffff_ffff_ffff) == 0 {
+            return x; // +-0
+        }
+        x *= TWO54;
+        ix = x.to_bits();
+        k = ((ix >> 52) & 0x7ff) as i64 - 54;
+    }
+    if k == 0x7ff {
+        return x + x; // NaN or Inf
+    }
+    let n = n as i64;
+    if n < -50000 {
+        return TINY * copysign(TINY, x); // underflow
+    }
+    if n > 50000 || k + n > 0x7fe {
+        return HUGE * copysign(HUGE, x); // overflow
+    }
+    k += n;
+    if k > 0 {
+        // normal result
+        return f64::from_bits((ix & KEEP) | ((k as u64) << 52));
+    }
+    if k <= -54 {
+        return TINY * copysign(TINY, x); // underflow
+    }
+    k += 54; // subnormal result
+    x = f64::from_bits((ix & KEEP) | ((k as u64) << 52));
+    x * TWOM54
+}
+
+/// glibc's csqrt (math/s_csqrt_template.c).
+fn csqrt(z: ComplexValue) -> ComplexValue {
+    const M_MIN: f64 = f64::MIN_POSITIVE;
+    const M_MAX: f64 = f64::MAX;
+    const M_MANT_DIG: i32 = 53;
+    let (mut xr, mut xi) = (z.re, z.im);
+    let rcls = fpclassify(xr);
+    let icls = fpclassify(xi);
+
+    if rcls <= FP_INFINITE || icls <= FP_INFINITE {
+        if icls == FP_INFINITE {
+            ComplexValue::new(f64::INFINITY, xi)
+        } else if rcls == FP_INFINITE {
+            if xr < 0.0 {
+                ComplexValue::new(if icls == FP_NAN { f64::NAN } else { 0.0 }, copysign(f64::INFINITY, xi))
+            } else {
+                ComplexValue::new(xr, if icls == FP_NAN { f64::NAN } else { copysign(0.0, xi) })
+            }
+        } else {
+            ComplexValue::new(f64::NAN, f64::NAN)
+        }
+    } else if icls == FP_ZERO {
+        if xr < 0.0 {
+            ComplexValue::new(0.0, copysign((-xr).sqrt(), xi))
+        } else {
+            ComplexValue::new(xr.sqrt().abs(), copysign(0.0, xi))
+        }
+    } else if rcls == FP_ZERO {
+        let r = if xi.abs() >= 2.0 * M_MIN { (0.5 * xi.abs()).sqrt() } else { 0.5 * (2.0 * xi.abs()).sqrt() };
+        ComplexValue::new(r, copysign(r, xi))
+    } else {
+        let (d, mut r, mut s);
+        let mut scale = 0;
+
+        if xr.abs() > M_MAX / 4.0 {
+            scale = 1;
+            xr = scalbn(xr, -2 * scale);
+            xi = scalbn(xi, -2 * scale);
+        } else if xi.abs() > M_MAX / 4.0 {
+            scale = 1;
+            if xr.abs() >= 4.0 * M_MIN {
+                xr = scalbn(xr, -2 * scale);
+            } else {
+                xr = 0.0;
+            }
+            xi = scalbn(xi, -2 * scale);
+        } else if xr.abs() < 2.0 * M_MIN && xi.abs() < 2.0 * M_MIN {
+            scale = -((M_MANT_DIG + 1) / 2);
+            xr = scalbn(xr, -2 * scale);
+            xi = scalbn(xi, -2 * scale);
+        }
+
+        d = xr.hypot(xi);
+        // Use the identity 2 Re res Im res = Im x to avoid cancellation error in d +/- Re x.
+        if xr > 0.0 {
+            r = (0.5 * (d + xr)).sqrt();
+            if scale == 1 && xi.abs() < 1.0 {
+                // Avoid possible intermediate underflow.
+                s = xi / r;
+                r = scalbn(r, scale);
+                scale = 0;
+            } else {
+                s = 0.5 * (xi / r);
+            }
+        } else {
+            s = (0.5 * (d - xr)).sqrt();
+            if scale == 1 && xi.abs() < 1.0 {
+                // Avoid possible intermediate underflow.
+                r = (xi / s).abs();
+                s = scalbn(s, scale);
+                scale = 0;
+            } else {
+                r = (0.5 * (xi / s)).abs();
+            }
+        }
+
+        if scale != 0 {
+            r = scalbn(r, scale);
+            s = scalbn(s, scale);
+        }
+
+        ComplexValue::new(r, copysign(s, xi))
+    }
+}
+
+/// sin and cos of the imaginary part as ccosh and csinh take them (glibc's sincos, which gives
+/// the bits of its sin and cos; the argument itself and 1 when it is tiny).
+fn sincos_or_tiny(im: f64) -> (f64, f64) {
+    if im.abs() > f64::MIN_POSITIVE {
+        (im.sin(), im.cos())
+    } else {
+        (im, 1.0)
+    }
+}
+
+/// glibc's ccosh (math/s_ccosh_template.c).
+fn ccosh(x: ComplexValue) -> ComplexValue {
+    let rcls = fpclassify(x.re);
+    let icls = fpclassify(x.im);
+
+    if rcls >= FP_ZERO {
+        // Real part is finite.
+        if icls >= FP_ZERO {
+            // Imaginary part is finite. t = (int)((DBL_MAX_EXP - 1) * M_LN2)
+            const T: i32 = 709;
+            let (mut sinix, mut cosix) = sincos_or_tiny(x.im);
+            let t = T as f64;
+
+            if x.re.abs() > t {
+                let exp_t = t.exp();
+                let mut rx = x.re.abs();
+                if x.re.is_sign_negative() {
+                    sinix = -sinix;
+                }
+                rx -= t;
+                sinix *= exp_t / 2.0;
+                cosix *= exp_t / 2.0;
+                if rx > t {
+                    rx -= t;
+                    sinix *= exp_t;
+                    cosix *= exp_t;
+                }
+                if rx > t {
+                    // Overflow (original real part of x > 3t).
+                    ComplexValue::new(f64::MAX * cosix, f64::MAX * sinix)
+                } else {
+                    let exp_val = rx.exp();
+                    ComplexValue::new(exp_val * cosix, exp_val * sinix)
+                }
+            } else {
+                ComplexValue::new(x.re.cosh() * cosix, x.re.sinh() * sinix)
+            }
+        } else {
+            let im = if x.re == 0.0 { 0.0 } else { f64::NAN };
+            ComplexValue::new(x.im - x.im, im)
+        }
+    } else if rcls == FP_INFINITE {
+        // Real part is infinite.
+        if icls > FP_ZERO {
+            // Imaginary part is finite.
+            let (sinix, cosix) = sincos_or_tiny(x.im);
+            ComplexValue::new(
+                copysign(f64::INFINITY, cosix),
+                copysign(f64::INFINITY, sinix) * copysign(1.0, x.re),
+            )
+        } else if icls == FP_ZERO {
+            // Imaginary part is 0.0.
+            ComplexValue::new(f64::INFINITY, x.im * copysign(1.0, x.re))
+        } else {
+            ComplexValue::new(f64::INFINITY, x.im - x.im)
+        }
+    } else {
+        ComplexValue::new(f64::NAN, if x.im == 0.0 { x.im } else { f64::NAN })
+    }
+}
+
+/// glibc's csinh (math/s_csinh_template.c).
+fn csinh(mut x: ComplexValue) -> ComplexValue {
+    let negate = x.re.is_sign_negative();
+    let rcls = fpclassify(x.re);
+    let icls = fpclassify(x.im);
+
+    x.re = x.re.abs();
+
+    if rcls >= FP_ZERO {
+        // Real part is finite.
+        if icls >= FP_ZERO {
+            // Imaginary part is finite. t = (int)((DBL_MAX_EXP - 1) * M_LN2)
+            const T: i32 = 709;
+            let (mut sinix, mut cosix) = sincos_or_tiny(x.im);
+            let t = T as f64;
+
+            if negate {
+                cosix = -cosix;
+            }
+
+            if x.re.abs() > t {
+                let exp_t = t.exp();
+                let mut rx = x.re.abs();
+                // C++ (glibc): never true, the real part is |x| here.
+                if x.re.is_sign_negative() {
+                    cosix = -cosix;
+                }
+                rx -= t;
+                sinix *= exp_t / 2.0;
+                cosix *= exp_t / 2.0;
+                if rx > t {
+                    rx -= t;
+                    sinix *= exp_t;
+                    cosix *= exp_t;
+                }
+                if rx > t {
+                    // Overflow (original real part of x > 3t).
+                    ComplexValue::new(f64::MAX * cosix, f64::MAX * sinix)
+                } else {
+                    let exp_val = rx.exp();
+                    ComplexValue::new(exp_val * cosix, exp_val * sinix)
+                }
+            } else {
+                ComplexValue::new(x.re.sinh() * cosix, x.re.cosh() * sinix)
+            }
+        } else if rcls == FP_ZERO {
+            // Real part is 0.0.
+            ComplexValue::new(copysign(0.0, if negate { -1.0 } else { 1.0 }), x.im - x.im)
+        } else {
+            ComplexValue::new(f64::NAN, f64::NAN)
+        }
+    } else if rcls == FP_INFINITE {
+        // Real part is infinite.
+        if icls > FP_ZERO {
+            // Imaginary part is finite.
+            let (sinix, cosix) = sincos_or_tiny(x.im);
+            let re = copysign(f64::INFINITY, cosix);
+            let im = copysign(f64::INFINITY, sinix);
+            ComplexValue::new(if negate { -re } else { re }, im)
+        } else if icls == FP_ZERO {
+            // Imaginary part is 0.0.
+            ComplexValue::new(if negate { -f64::INFINITY } else { f64::INFINITY }, x.im)
+        } else {
+            ComplexValue::new(f64::INFINITY, x.im - x.im)
+        }
+    } else {
+        ComplexValue::new(f64::NAN, if x.im == 0.0 { x.im } else { f64::NAN })
+    }
+}
+
 impl Neg for ComplexValue {
     type Output = ComplexValue;
     fn neg(self) -> ComplexValue {
