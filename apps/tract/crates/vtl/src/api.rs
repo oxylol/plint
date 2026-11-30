@@ -20,13 +20,15 @@
 // - vtlApiTest() initializes the API itself; here it is a function that makes its own Vtl.
 // - Not ported: the EMA and mesh exports, vtlExportTractSvg, the anatomy from age and the
 //   anatomy parameters (PORTING.md).
-// - The gestural score functions work on anything that implements synthesizer::GesturalParams
-//   (gestural_score_to_audio_with() and gestural_score_to_tract_sequence_with()); the ones that
-//   load a .ges or .seg file follow when GesturalScore is ported.
+// - Besides the gestural score functions that load a .ges file, the same after loading
+//   (gestural_score_to_audio_with() and so on) for any synthesizer::GesturalParams, for a score
+//   that is made in memory.
 
 use crate::constants::SAMPLING_RATE;
+use crate::gestural_score::GesturalScore;
 use crate::glottis::{make_glottis, Glottis, GlottisModel, NUM_GLOTTIS_MODELS};
 use crate::matrix2x2::ComplexValue;
+use crate::segment_sequence::SegmentSequence;
 use crate::signal::ComplexSignal;
 use crate::speaker::{speaker_xml, Speaker};
 use crate::synthesizer::{articulator_from_int, GesturalParams, Synthesizer};
@@ -974,6 +976,102 @@ impl Vtl {
         }
 
         Ok(audio_vector)
+    }
+
+    /// vtlSegmentSequenceToGesturalScore: makes a gestural score file from a segment sequence
+    /// file (the SAMPA phones and their durations), with a "standard" f0. Err(2): loading the
+    /// segment sequence failed; Err(3): saving the gestural score failed.
+    pub fn segment_sequence_to_gestural_score(
+        &mut self,
+        seg_file_name: &str,
+        ges_file_name: &str,
+        enable_console_output: bool,
+    ) -> Result<(), i32> {
+        // Create and load the segment sequence file.
+        let mut segment_sequence = SegmentSequence::new();
+        if !segment_sequence.read_from_file(seg_file_name) {
+            println!("Error in vtlSegmentSequenceToGesturalScore(): Segment sequence file could not be loaded.");
+            return Err(2);
+        }
+
+        // Create and save the gestural score.
+        let k = self.selected_glottis;
+        let mut gestural_score = GesturalScore::new(&mut self.vocal_tract, &mut *self.glottis[k]);
+        gestural_score.create_from_segment_sequence(&segment_sequence, enable_console_output);
+        if !gestural_score.save_gestures_xml(ges_file_name) {
+            println!("Error in vtlSegmentSequenceToGesturalScore(): Gestural score file could not be saved.");
+            return Err(3);
+        }
+        Ok(())
+    }
+
+    /// Loads a gestural score file for the API's models. Err(2): loading failed (the C++ throws
+    /// out of the API for a missing or bad attribute; that is Err(2) here too); Err(3): values
+    /// in the file are out of range.
+    fn load_gestural_score<'a>(
+        vocal_tract: &'a mut VocalTract,
+        glottis: &'a mut dyn Glottis,
+        ges_file_name: &str,
+        caller: &str,
+    ) -> Result<GesturalScore<'a>, i32> {
+        let mut gestural_score = GesturalScore::new(vocal_tract, glottis);
+        let mut all_values_in_range = true;
+        if gestural_score.load_gestures_xml(ges_file_name, &mut all_values_in_range) != Ok(true) {
+            println!("Error in {caller}: Loading the gestural score file failed!");
+            return Err(2);
+        }
+        if !all_values_in_range {
+            println!("Error in {caller}: Some values in the gestural score are out of range!");
+            return Err(3);
+        }
+        Ok(gestural_score)
+    }
+
+    /// vtlGesturalScoreToAudio: synthesizes a gestural score file and saves the audio as a WAV
+    /// file unless wav_file_name is "". Err(2): loading the score failed; Err(3): values in it
+    /// are out of range; Err(4): the WAV file could not be saved.
+    pub fn gestural_score_to_audio(
+        &mut self,
+        ges_file_name: &str,
+        wav_file_name: &str,
+        enable_console_output: bool,
+    ) -> Result<Vec<f64>, i32> {
+        let k = self.selected_glottis;
+        let mut gestural_score = Vtl::load_gestural_score(
+            &mut self.vocal_tract,
+            &mut *self.glottis[k],
+            ges_file_name,
+            "vtlGesturalScoreToAudio()",
+        )?;
+        Vtl::gestural_score_to_audio_with(&mut gestural_score, &mut self.tds_model, wav_file_name, enable_console_output)
+    }
+
+    /// vtlGesturalScoreToTractSequence: writes the tract sequence file of a gestural score file
+    /// (the glottis and vocal tract parameters every 110 samples). Err(2): loading the score
+    /// failed; Err(3): values in it are out of range; Err(4): the file could not be saved.
+    pub fn gestural_score_to_tract_sequence(&mut self, ges_file_name: &str, tract_sequence_file_name: &str) -> Result<(), i32> {
+        let k = self.selected_glottis;
+        let mut gestural_score = Vtl::load_gestural_score(
+            &mut self.vocal_tract,
+            &mut *self.glottis[k],
+            ges_file_name,
+            "vtlGesturalScoreToTractSequence()",
+        )?;
+        Vtl::gestural_score_to_tract_sequence_with(&mut gestural_score, tract_sequence_file_name)
+    }
+
+    /// vtlGetGesturalScoreDuration: (the number of audio samples a synthesis of the gestural
+    /// score file makes, the duration of the score in samples). Err(2): loading the score
+    /// failed; Err(3): values in it are out of range.
+    pub fn get_gestural_score_duration(&mut self, ges_file_name: &str) -> Result<(i32, i32), i32> {
+        let k = self.selected_glottis;
+        let mut gestural_score = Vtl::load_gestural_score(
+            &mut self.vocal_tract,
+            &mut *self.glottis[k],
+            ges_file_name,
+            "vtlGesturalScoreToGlottisSignals",
+        )?;
+        Ok(Vtl::gestural_score_duration_with(&mut gestural_score))
     }
 
     /// vtlGesturalScoreToAudio after its gestural score is loaded (on the API's vocal tract and

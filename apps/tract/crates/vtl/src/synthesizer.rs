@@ -19,6 +19,7 @@
 //   `GesturalParams`: what they use of it, its glottis and vocal tract included.
 
 use crate::constants::{M_PI, SAMPLING_RATE, SYNTHETIC_SPEECH_BANDWIDTH_HZ};
+use crate::gestural_score::GesturalScore;
 use crate::glottis::{Glottis, MAX_CONTROL_PARAMS, PRESSURE};
 use crate::iir::IirFilter;
 use crate::signal::{double_to_int, double_to_short, Signal16};
@@ -43,6 +44,24 @@ pub trait GesturalParams {
     fn get_params(&mut self, pos_s: f64, tract_params: &mut [f64], glottis_params: &mut [f64]);
     /// The glottis and the vocal tract of the score (its `glottis` and `vocalTract`).
     fn models(&mut self) -> (&mut dyn Glottis, &mut VocalTract);
+}
+
+impl GesturalParams for GesturalScore<'_> {
+    fn get_duration_pt(&mut self) -> i32 {
+        GesturalScore::get_duration_pt(self)
+    }
+
+    fn calc_curves(&mut self) {
+        GesturalScore::calc_curves(self)
+    }
+
+    fn get_params(&mut self, pos_s: f64, tract_params: &mut [f64], glottis_params: &mut [f64]) {
+        GesturalScore::get_params(self, pos_s, Some(tract_params), Some(glottis_params))
+    }
+
+    fn models(&mut self) -> (&mut dyn Glottis, &mut VocalTract) {
+        (&mut *self.glottis, &mut *self.vocal_tract)
+    }
 }
 
 /// What add() with a tube changes (all of the C++ members but the three model pointers).

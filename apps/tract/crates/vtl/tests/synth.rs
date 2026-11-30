@@ -13,10 +13,10 @@
 //   on every .ges of VocalTractLab's examples and test resources, after
 //   vtlSegmentSequenceToGesturalScore for the .seg files, and the TractSequence.seq that comes with
 //   it), synthesized with vtlTractSequenceToAudio by both: every sample and the WAV bytes.
-// - The gestural score functions on the C++ GesturalScore's own parameter curves (the oracle's
-//   `track`: getParams() at every position the synthesis asks for), until GesturalScore is
-//   ported: vtlGesturalScoreToAudio for every score (every sample, the WAV), the tract sequence
-//   file (byte for byte), the duration, the tube sequence file and its synthesis.
+// - The gestural score functions: vtlGesturalScoreToAudio for every score (every sample and the
+//   WAV), vtlGesturalScoreToTractSequence and vtlSegmentSequenceToGesturalScore (the files byte
+//   for byte), vtlGetGesturalScoreDuration, failures, all in one process; the tube sequence file
+//   of a score and its synthesis.
 // - synthesizeStaticPhoneme and copySignal.
 //
 // The timing comparison is an ignored test: `cargo test --release -p vtl --test synth -- --ignored`.
@@ -28,10 +28,10 @@ use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 use vtl::api::{SpectrumType, TdsTubeInput, TransferFunctionOptions, Vtl};
-use vtl::glottis::Glottis;
 use vtl::signal::Signal16;
 use vtl::speaker::Speaker;
-use vtl::synthesizer::{GesturalParams, Synthesizer};
+use vtl::gestural_score::GesturalScore;
+use vtl::synthesizer::Synthesizer;
 use vtl::tds::TdsModel;
 use vtl::tl_model::RadiationType;
 use vtl::tube::Tube;
@@ -111,61 +111,11 @@ fn speaker_with_glottis(k: usize) -> String {
 }
 
 // ----------------------------------------------------------------------------
-// The gestural scores, until GesturalScore is ported: the C++ parameter curves.
+// The example scores.
 // ----------------------------------------------------------------------------
 
-/// getParams() of a C++ GesturalScore at the positions i*110/44100 s (the oracle's `track`), with
-/// the models of the score.
-struct ParamTrack<'a> {
-    duration_pt: i32,
-    num_glottis_params: usize,
-    frames: Vec<f64>,
-    glottis: &'a mut dyn Glottis,
-    vocal_tract: &'a mut VocalTract,
-}
-
-impl<'a> ParamTrack<'a> {
-    fn load(path: &str, glottis: &'a mut dyn Glottis, vocal_tract: &'a mut VocalTract) -> ParamTrack<'a> {
-        let v = read_f64s(Path::new(path));
-        ParamTrack {
-            duration_pt: v[0] as i32,
-            num_glottis_params: v[1] as usize,
-            frames: v[2..].to_vec(),
-            glottis,
-            vocal_tract,
-        }
-    }
-
-    /// The track of a score on the API's models.
-    fn on(path: &str, v: &'a mut Vtl) -> (ParamTrack<'a>, &'a mut TdsModel) {
-        let k = v.selected_glottis;
-        let Vtl { glottis, vocal_tract, tds_model, .. } = v;
-        (ParamTrack::load(path, &mut *glottis[k], vocal_tract), tds_model)
-    }
-}
-
-impl GesturalParams for ParamTrack<'_> {
-    fn models(&mut self) -> (&mut dyn Glottis, &mut VocalTract) {
-        (&mut *self.glottis, &mut *self.vocal_tract)
-    }
-
-    fn get_duration_pt(&mut self) -> i32 {
-        self.duration_pt
-    }
-
-    fn calc_curves(&mut self) {}
-
-    fn get_params(&mut self, pos_s: f64, tract_params: &mut [f64], glottis_params: &mut [f64]) {
-        let i = (pos_s * 44100.0 / 110.0).round() as usize;
-        assert_eq!(pos_s, (i as f64 * 110.0) / 44100.0, "a position the track does not have");
-        let n = NP + self.num_glottis_params;
-        let f = &self.frames[i * n..(i + 1) * n];
-        tract_params[..NP].copy_from_slice(&f[..NP]);
-        glottis_params[..self.num_glottis_params].copy_from_slice(&f[NP..]);
-    }
-}
-
-/// The example scores: (name, .ges file). The .seg files are made into scores by the C++ API.
+/// The example scores: (name, .ges file in the scratch folder). The .seg files are made into
+/// scores by the C++ API.
 struct Scores {
     list: Vec<(String, String)>,
 }
@@ -177,13 +127,12 @@ impl Scores {
     fn seq(&self, name: &str) -> String {
         path_str(&dir().join(format!("{name}.seq")))
     }
-    fn track(&self, name: &str) -> String {
-        format!("{}.track", self.ges(name))
-    }
 }
 
+const SEG_FILES: [(&str, &str); 2] = [("apfelsine", "examples/apfelsine.seg"), ("example01-seg", "test/resources/example01.seg")];
+
 /// Makes (once per test run) the scores of the .seg files, and for every score its tract
-/// sequence file and parameter track, each with a fresh C++ process.
+/// sequence file, each with a fresh C++ process.
 fn scores() -> &'static Scores {
     static S: OnceLock<Scores> = OnceLock::new();
     S.get_or_init(|| {
@@ -193,13 +142,13 @@ fn scores() -> &'static Scores {
             ("ala".to_string(), path_str(&vtl_file("examples/ala.ges"))),
             ("example01".to_string(), path_str(&vtl_file("test/resources/example01.ges"))),
         ];
-        for (name, seg) in [("apfelsine", "examples/apfelsine.seg"), ("example01-seg", "test/resources/example01.seg")] {
+        for (name, seg) in SEG_FILES {
             let ges = path_str(&d.join(format!("{name}.ges")));
             let out = run_cpp(&format!("prep-{name}"), &format!("init {sp}\nseg2ges {} {ges}\nclose\n", path_str(&vtl_file(seg))));
             assert_eq!(out, vec![0.0, 0.0, 0.0], "vtlSegmentSequenceToGesturalScore({seg})");
             list.push((name.to_string(), ges));
         }
-        // The tracks of the .ges files in VocalTractLab's folders go into the scratch folder.
+        // The .ges files of VocalTractLab's folders are copied to the scratch folder.
         let mut out = Vec::new();
         for (name, ges) in list {
             let ges_copy = path_str(&d.join(format!("{name}.ges")));
@@ -209,7 +158,6 @@ fn scores() -> &'static Scores {
             let seq = path_str(&d.join(format!("{name}.seq")));
             let r = run_cpp(&format!("prep-seq-{name}"), &format!("init {sp}\nges2tract {ges_copy} {seq}\nclose\n"));
             assert_eq!(r, vec![0.0, 0.0, 0.0], "vtlGesturalScoreToTractSequence({name})");
-            oracle("synth", &["track", &sp, &ges_copy, &format!("{ges_copy}.track")]);
             out.push((name, ges_copy));
         }
         Scores { list: out }
@@ -560,8 +508,7 @@ fn rust_api(script: &str) -> (Vec<f64>, Vec<(usize, String)>) {
                 let r = if c == "tractseq" {
                     v.tract_sequence_to_audio(file, &wav)
                 } else {
-                    let (mut track, tds) = ParamTrack::on(&format!("{file}.track"), v);
-                    Vtl::gestural_score_to_audio_with(&mut track, tds, &wav, true)
+                    v.gestural_score_to_audio(file, &wav, true)
                 };
                 match r {
                     Ok(a) => {
@@ -578,14 +525,20 @@ fn rust_api(script: &str) -> (Vec<f64>, Vec<(usize, String)>) {
             "ges2tract" => {
                 let ges = t.s();
                 let seq = t.s();
-                let (mut track, _) = ParamTrack::on(&format!("{ges}.track"), v);
-                let r = Vtl::gestural_score_to_tract_sequence_with(&mut track, &rs(seq));
+                let r = v.gestural_score_to_tract_sequence(ges, &rs(seq));
+                o.put(if let Err(e) = r { e as f64 } else { 0.0 });
+            }
+            "seg2ges" => {
+                let seg = t.s();
+                let ges = t.s();
+                let r = v.segment_sequence_to_gestural_score(seg, &rs(ges), true);
                 o.put(if let Err(e) = r { e as f64 } else { 0.0 });
             }
             "gesdur" => {
-                let (mut track, _) = ParamTrack::on(&format!("{}.track", t.s()), v);
-                let (na, ngs) = Vtl::gestural_score_duration_with(&mut track);
-                o.all(&[0.0, na as f64, ngs as f64]);
+                match v.get_gestural_score_duration(t.s()) {
+                    Ok((na, ngs)) => o.all(&[0.0, na as f64, ngs as f64]),
+                    Err(e) => o.all(&[e as f64, -1.0, -1.0]),
+                }
             }
             "gcalc" | "ginc" => {
                 let mut dt = 0.0;
@@ -745,6 +698,26 @@ fn speaker_save_byte_for_byte() {
         s.save(&rs(&out)).unwrap();
         same_file(&out);
     }
+}
+
+/// vtlSaveSpeaker after loading, after switching the automatic tongue root off, and with
+/// another glottis model selected.
+#[test]
+fn save_speaker() {
+    let p: Vec<String> = (0..3).map(|k| path_str(&dir().join(format!("saved-{k}.speaker")))).collect();
+    let s = format!(
+        "init {}\nsave {}\nautoroot 0\nsave {}\nclose\ninit {}\nsave {}\nclose\n",
+        path_str(&speaker_file()),
+        p[0],
+        p[1],
+        speaker_with_glottis(2),
+        p[2]
+    );
+    compare("save-speaker", &s);
+    for f in p.iter() {
+        same_file(f);
+    }
+    assert_ne!(read_bytes(&p[0]), read_bytes(&p[1]));
 }
 
 #[test]
@@ -1076,23 +1049,87 @@ fn sound_tract_sequences_in_one_process() {
     compare("seq-one-process", &s);
 }
 
-#[test]
-fn gestural_scores() {
+/// vtlGetGesturalScoreDuration, vtlGesturalScoreToAudio (every sample, the WAV bytes) and
+/// vtlGesturalScoreToTractSequence (the file) for one score.
+fn gestural_score(name: &str) {
     let sc = scores();
     let sp = path_str(&speaker_file());
+    let ges = sc.ges(name);
+    let wav = path_str(&dir().join(format!("{name}-ges.wav")));
+    let seq = path_str(&dir().join(format!("{name}-ges.seq")));
+    let s = format!("init {sp}\ngesdur {ges}\nges2audio {ges} {wav}\nges2tract {ges} {seq}\nclose\n");
+    let out = compare(&format!("ges-{name}"), &s);
+    // [init, gesdur 3, ges2audio, samples, audio..., ges2tract, close]
+    assert_eq!(&out[..5], &[0.0, 0.0, out[2], out[3], 0.0], "{name}: a call failed");
+    assert_eq!(out[5], out[2], "{name}: the samples and the duration disagree");
+    assert!(out[6..out.len() - 2].iter().any(|x| x.abs() > 0.02), "{name}: silent");
+    same_file(&wav);
+    same_file(&seq);
+}
+
+#[test]
+fn gestural_score_ala() {
+    gestural_score("ala");
+}
+
+#[test]
+fn gestural_score_example01() {
+    gestural_score("example01");
+}
+
+#[test]
+fn gestural_score_apfelsine() {
+    gestural_score("apfelsine");
+}
+
+#[test]
+fn gestural_score_example01_seg() {
+    gestural_score("example01-seg");
+}
+
+/// vtlSegmentSequenceToGesturalScore (the files byte for byte), failures, and syntheses after
+/// them, in one process (making a score from segments calculates the vocal tract).
+#[test]
+fn gestural_scores_in_one_process() {
+    let sc = scores();
+    let d = dir();
+    let sp = path_str(&speaker_file());
+
+    // A score with a value out of range.
+    let ala = sc.ges("ala");
+    let text = std::fs::read_to_string(ala).unwrap();
+    let range = path_str(&d.join("ala-range.ges"));
+    let t = text.replacen("value=\"80.000000\"", "value=\"200.000000\"", 1);
+    assert_ne!(t, text);
+    std::fs::write(&range, t).unwrap();
+    let broken = path_str(&d.join("ala-broken.ges"));
+    std::fs::write(&broken, &text[..text.len() / 2]).unwrap();
+
     let mut s = format!("init {sp}\n");
-    for (name, ges) in sc.list.iter() {
-        let wav = path_str(&dir().join(format!("{name}-ges.wav")));
-        let seq = path_str(&dir().join(format!("{name}-ges.seq")));
-        let _ = writeln!(s, "gesdur {ges}\nges2audio {ges} {wav}\nges2tract {ges} {seq}");
+    let mut made = Vec::new();
+    for (name, seg) in SEG_FILES {
+        let ges = path_str(&d.join(format!("{name}-again.ges")));
+        let _ = writeln!(s, "seg2ges {} {ges}", path_str(&vtl_file(seg)));
+        made.push(ges);
     }
-    s.push_str("close\n");
-    let out = compare("gestural-scores", &s);
-    assert!(out.len() > 400_000);
-    for (name, _) in sc.list.iter() {
-        same_file(&path_str(&dir().join(format!("{name}-ges.wav"))));
-        same_file(&path_str(&dir().join(format!("{name}-ges.seq"))));
+    let _ = writeln!(
+        s,
+        "ges2audio {ala} -\ngesdur {range}\nges2audio {range} -\nges2tract {range} {x}\n\
+         gesdur /nonexistent.ges\nges2audio /nonexistent.ges -\nges2tract /nonexistent.ges {x}\n\
+         gesdur {broken}\nges2audio {broken} -\n\
+         seg2ges /nonexistent.seg {x}\nges2audio {ala} /nonexistent/dir/x.wav\n\
+         seg2ges {seg} {again}\ntractseq {seq} -\nclose",
+        x = path_str(&d.join("never.txt")),
+        seg = path_str(&vtl_file("examples/apfelsine.seg")),
+        again = made[0],
+        seq = sc.seq("ala"),
+    );
+    compare("ges-one-process", &s);
+    for ges in made.iter() {
+        same_file(ges);
     }
+    // The scores made again are the ones the test started with.
+    assert_eq!(read_bytes(&made[0]), read_bytes(sc.ges("apfelsine")));
 }
 
 #[test]
@@ -1104,11 +1141,14 @@ fn tube_sequences() {
         let file = path_str(&dir().join(format!("{name}.tubes")));
         oracle("synth", &["tubeseq", &sp, ges, &file]);
 
-        // The file, from the C++ parameter curves.
+        // The file (the oracle loads the score and calculates its curves first, as here).
         let mut speaker = Speaker::from_file(&sp).unwrap();
         let k = speaker.selected_glottis;
-        let mut track = ParamTrack::load(&sc.track(name), &mut *speaker.glottis_models[k], &mut speaker.vocal_tract);
-        assert!(Synthesizer::gestural_score_to_tube_sequence_file(&mut track, &rs(&file)));
+        let mut gs = GesturalScore::new(&mut speaker.vocal_tract, &mut *speaker.glottis_models[k]);
+        let mut in_range = true;
+        assert_eq!(gs.load_gestures_xml(ges, &mut in_range), Ok(true));
+        gs.calc_curves();
+        assert!(Synthesizer::gestural_score_to_tube_sequence_file(&mut gs, &rs(&file)));
         same_file(&file);
 
         // Its synthesis.
@@ -1198,8 +1238,7 @@ fn parse_text_line() {
 // Timing.
 // ----------------------------------------------------------------------------
 
-/// The synthesis of example01 (vtlGesturalScoreToAudio, here on the C++ parameter curves) in
-/// both. Run with --release.
+/// vtlGesturalScoreToAudio of example01 in both (the best of two). Run with --release.
 #[test]
 #[ignore]
 fn time_example01() {
@@ -1213,11 +1252,10 @@ fn time_example01() {
 
     let mut best = f64::MAX;
     let mut samples = 0;
+    let mut v = jd3();
     for _ in 0..2 {
-        let mut v = jd3();
-        let (mut track, tds) = ParamTrack::on(&sc.track("example01"), &mut v);
         let t0 = std::time::Instant::now();
-        let a = Vtl::gestural_score_to_audio_with(&mut track, tds, "", false).unwrap();
+        let a = v.gestural_score_to_audio(ges, "", false).unwrap();
         best = best.min(t0.elapsed().as_secs_f64() * 1000.0);
         samples = a.len();
     }

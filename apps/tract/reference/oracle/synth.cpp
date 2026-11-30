@@ -4,10 +4,6 @@
 //
 //   synth speaker <in.speaker> <out.xml>             Speaker(file), then Speaker::save(out.xml)
 //   synth api <script> <out.bin>                     the API calls of the script, one process (below)
-//   synth track <speaker> <ges> <out.bin>            a GesturalScore of the speaker's models: its
-//       duration, the number of glottis parameters, then getParams() at i*110/44100 s for
-//       i = 0 .. duration/110 + 1 (the positions synthesizeGesturalScore and
-//       gesturalScoreToTractSequenceFile ask for)
 //   synth tubeseq <speaker> <ges> <out.txt>          gesturalScoreToTubeSequenceFile
 //   synth tubeaudio <speaker> <file> <out.bin>       synthesizeTubeSequence: ok, then the audio
 //   synth static <speaker> <shape> <short> <constF0> <out.bin>
@@ -443,30 +439,6 @@ static void cmdApi(const char *scriptPath, const char *outPath)
 
 static Glottis *selected(Speaker &sp) { return sp.getGlottisModels()[sp.getSelectedGlottis()]; }
 
-static void cmdTrack(const char *speaker, const char *ges, const char *outPath)
-{
-  Speaker sp(speaker);
-  Glottis *g = selected(sp);
-  GesturalScore gs(sp.getVocalTract(), g);
-  bool inRange = true;
-  if (!gs.loadGesturesXml(string(ges), inRange)) { fprintf(stderr, "synth: cannot load %s\n", ges); exit(2); }
-  gs.calcCurves();
-  int dur = gs.getDuration_pt();
-  int ng = (int)g->controlParam.size();
-  put(dur);
-  put(ng);
-  int n = dur / Synthesizer::NUM_CHUNCK_SAMPLES + 1;
-  double tp[VocalTract::NUM_PARAMS], gp[Glottis::MAX_CONTROL_PARAMS];
-  for (int i = 0; i <= n; i++)
-  {
-    double pos_s = (double)i * Synthesizer::NUM_CHUNCK_SAMPLES / SAMPLING_RATE;
-    gs.getParams(pos_s, tp, gp);
-    putAll(tp, VocalTract::NUM_PARAMS);
-    putAll(gp, ng);
-  }
-  writeOut(outPath);
-}
-
 static void cmdTubeSeq(const char *speaker, const char *ges, const char *outPath)
 {
   Speaker sp(speaker);
@@ -546,7 +518,6 @@ int main(int argc, char **argv)
     sp.save(string(argv[3]));
   }
   else if (c == "api" && argc == 4) { cmdApi(argv[2], argv[3]); }
-  else if (c == "track" && argc == 5) { cmdTrack(argv[2], argv[3], argv[4]); }
   else if (c == "tubeseq" && argc == 5) { cmdTubeSeq(argv[2], argv[3], argv[4]); }
   else if (c == "tubeaudio" && argc == 5) { cmdTubeAudio(argv[2], argv[3], argv[4]); }
   else if (c == "static" && argc == 7) { cmdStatic(argv[2], argv[3], atoi(argv[4]), atoi(argv[5]), argv[6]); }
