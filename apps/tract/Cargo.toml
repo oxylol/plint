@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/vtl"]
+members = ["crates/vtl", "crates/english"]
 resolver = "2"
 
 [workspace.package]
