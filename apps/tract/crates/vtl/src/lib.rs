@@ -29,3 +29,6 @@ pub mod gestural_score;
 pub mod speaker;
 pub mod synthesizer;
 pub mod api;
+
+// Plint's own, not a port.
+pub mod parallel;

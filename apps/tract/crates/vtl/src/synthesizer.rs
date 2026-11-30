@@ -176,6 +176,12 @@ impl Synthesizer {
         self.state.add(glottis, tds_model, new_glottis_params, new_tube, num_samples, audio);
     }
 
+    /// Sets the tube add_tract() keeps (for parallel::synthesize_frames(), which makes the tubes
+    /// elsewhere and leaves the synthesizer as add_tract() leaves it).
+    pub(crate) fn set_tract_tube(&mut self, tube: &Tube) {
+        self.tract_tube.clone_from(tube);
+    }
+
     // ************************************************************************
 
     /// Copies the samples in [-1, +1] of the source signal to start_pos_in_target in the target
@@ -814,17 +820,17 @@ pub(crate) fn articulator_from_int(i: i32) -> Articulator {
 
 /// std::getline on the bytes of a file: the next line without its '\n', and an empty line once
 /// the end of the file is reached.
-struct Lines<'a> {
+pub(crate) struct Lines<'a> {
     data: &'a [u8],
     pos: usize,
 }
 
 impl<'a> Lines<'a> {
-    fn new(data: &'a [u8]) -> Self {
+    pub(crate) fn new(data: &'a [u8]) -> Self {
         Lines { data, pos: 0 }
     }
 
-    fn getline(&mut self) -> &'a [u8] {
+    pub(crate) fn getline(&mut self) -> &'a [u8] {
         let rest = &self.data[self.pos..];
         match rest.iter().position(|&c| c == b'\n') {
             Some(n) => {

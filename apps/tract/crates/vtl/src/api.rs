@@ -1008,7 +1008,7 @@ impl Vtl {
     /// Loads a gestural score file for the API's models. Err(2): loading failed (the C++ throws
     /// out of the API for a missing or bad attribute; that is Err(2) here too); Err(3): values
     /// in the file are out of range.
-    fn load_gestural_score<'a>(
+    pub(crate) fn load_gestural_score<'a>(
         vocal_tract: &'a mut VocalTract,
         glottis: &'a mut dyn Glottis,
         ges_file_name: &str,

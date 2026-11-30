@@ -15,6 +15,10 @@ same song format.
 - `crates/vtl`: VocalTractLab (Peter Birkholz, GPL-3), ported to Rust. Same arithmetic in the same
   order: 120 tests compare it with the C++ to the last bit, whole sentences included. How the port
   was done and the rules for touching it: `PORTING.md`.
+- `crates/vtl/src/parallel.rs` (Plint's own): gestural scores, tract sequences and vtlSynthBlock on
+  several threads, the same samples to the last bit, and streamed in blocks of 110 samples (2.5 ms)
+  as they are made. Workers compute the vocal tract shapes ahead; the calling thread runs the
+  acoustics, which cannot be split. Threads default to the cores but one.
 - `crates/english`: American English text front end: normalisation, phrasing, CMUdict with NRL
   letter-to-sound for the rest, weak forms, syllables (and hyphenated lyrics), allophones (flap,
   aspiration, dark l, syllabic n/l, glottal stop), Klatt's duration rules. `english-cli "a line"`.
@@ -32,6 +36,8 @@ same song format.
 ```
 apps/tract/reference/build.sh                       # once, and after a reboot only if /mnt/storage is gone
 CARGO_TARGET_DIR=/mnt/storage/plint/tract/target ~/.cargo/bin/cargo test -- --test-threads=3
+# speed on 1-4 threads (seconds of computing per second of audio, time to the first block):
+CARGO_TARGET_DIR=/mnt/storage/plint/tract/target ~/.cargo/bin/cargo test --release -p vtl --test parallel -- --ignored --nocapture
 /mnt/storage/plint/tract/asr/.venv/bin/python apps/tract/tools/asr.py file.wav="the words"
 ```
 
