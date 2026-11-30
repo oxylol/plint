@@ -1,0 +1,14 @@
+[workspace]
+members = ["crates/vtl"]
+resolver = "2"
+
+[workspace.package]
+edition = "2021"
+license = "GPL-3.0-or-later"
+
+# The tests run whole syntheses against the C++ reference: optimise them too.
+[profile.dev]
+opt-level = 2
+
+[profile.release]
+opt-level = 3

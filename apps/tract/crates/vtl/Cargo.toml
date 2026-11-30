@@ -1,0 +1,8 @@
+[package]
+name = "vtl"
+version = "0.1.0"
+description = "VocalTractLab's articulatory synthesizer, ported to Rust"
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
