@@ -8,8 +8,8 @@ use std::collections::HashMap;
 use std::sync::OnceLock;
 
 /// CMUdict (github.com/cmusphinx/cmudict, cmudict.dict at commit 74790861, 2025-10-24),
-/// licence in data/LICENSE.
-static CMUDICT: &str = include_str!("../data/cmudict.dict");
+/// licence in lexicon/LICENSE.
+static CMUDICT: &str = include_str!("../lexicon/cmudict.dict");
 
 /// Homographs where CMUdict's first entry is not the most common reading: the reading listed
 /// here is moved to the front. Only the common reading, nothing smarter.

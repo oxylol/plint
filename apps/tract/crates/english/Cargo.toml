@@ -4,7 +4,7 @@ version = "0.1.0"
 description = "American English text front end: normalisation, phrasing, CMUdict and NRL letter-to-sound, syllables, allophones, Klatt durations"
 edition.workspace = true
 license.workspace = true
-# The dictionary is CMUdict (BSD-style licence, data/LICENSE).
+# The dictionary is CMUdict (BSD-style licence, lexicon/LICENSE).
 
 [dependencies]
 
