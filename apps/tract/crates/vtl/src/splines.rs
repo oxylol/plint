@@ -16,15 +16,7 @@ pub const MAX_SPLINE_SEGMENTS: i32 = MAX_SPLINE_POINTS - 1;
 
 const MAX: usize = MAX_SPLINE_POINTS as usize;
 
-/// `(int)x` as the x86-64 C++ build computes it (cvttsd2si): a value outside the int range, or
-/// NaN, gives INT_MIN, where Rust's `as i32` would saturate.
-fn cpp_int(x: f64) -> i32 {
-    if x > -2147483649.0 && x < 2147483648.0 {
-        x as i32
-    } else {
-        i32::MIN
-    }
-}
+use crate::signal::double_to_int as cpp_int;
 
 // ----------------------------------------------------------------------------
 // Base class for the 3D splines with multiple control points.

@@ -37,15 +37,7 @@ pub trait Sample: Copy + PartialOrd + Default + Debug + Mul<Output = Self> + Div
     fn to_i32_trunc(self) -> i32;
 }
 
-/// `(int32_t)x` for a double x as x86-64 computes it (cvttsd2si): a value outside the int range,
-/// or NaN, gives INT_MIN, where Rust's `as i32` would saturate.
-fn cpp_int(x: f64) -> i32 {
-    if x > -2147483649.0 && x < 2147483648.0 {
-        x as i32
-    } else {
-        i32::MIN
-    }
-}
+use crate::signal::double_to_int as cpp_int;
 
 impl Sample for f64 {
     fn from_f64(x: f64) -> Self {
