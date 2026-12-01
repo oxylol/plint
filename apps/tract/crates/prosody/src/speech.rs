@@ -255,7 +255,26 @@ pub struct Params {
 }
 
 impl Default for Params {
+    /// Ultron's settings. For an experiment without a build, `TRACT_SPEECH="key=value
+    /// key=value"` in the environment changes them by name ([`Params::set`]): that reaches
+    /// `say`, the listening sets and the server, which all speak with the defaults.
     fn default() -> Self {
+        let mut p = Params::ultron();
+        if let Ok(list) = std::env::var("TRACT_SPEECH") {
+            for kv in list.split_whitespace() {
+                let done = kv.split_once('=').ok_or_else(|| "key=value".to_string()).and_then(|(k, v)| p.set(k, v));
+                if let Err(e) = done {
+                    eprintln!("TRACT_SPEECH {kv}: {e}");
+                }
+            }
+        }
+        p
+    }
+}
+
+impl Params {
+    /// Ultron's settings as they are in the source, whatever the environment says.
+    pub fn ultron() -> Self {
         Params {
             base_hz: 74.0,
             range_st: 8.0,

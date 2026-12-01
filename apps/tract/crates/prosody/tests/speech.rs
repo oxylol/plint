@@ -368,9 +368,9 @@ fn loudness_rises_on_accents_and_falls_at_phrase_ends() {
     assert!(p.level_db[i1] < p.level_db[i0] - 3.0);
 }
 
-/// The defaults reproduce Ultron's film numbers on a page of his kind of lines: F0 median
-/// 90-98 Hz, 5th-95th percentile about 70-120 Hz, range 9-14 semitones, 3-3.5 syllables a
-/// second with the pauses.
+/// The defaults give Ultron's numbers on a page of his kind of lines: the register of the
+/// clone of his voice (which is a little under the film's calm lines), a range of 9-14
+/// semitones, 3-3.5 syllables a second with the pauses.
 #[test]
 fn defaults_are_ultrons_voice() {
     let text = "I've got no strings. You want to protect the world, but you don't want it to change. \
@@ -388,10 +388,24 @@ fn defaults_are_ultrons_voice() {
     let range = 12.0 * (q(0.99) / q(0.01)).log2();
     let rate = p.syllable_count() as f64 / (p.duration_ms / 1000.0);
     eprintln!("median {median:.1} Hz, p5 {p5:.1}, p95 {p95:.1} ({span:.1} st), 1-99% {range:.1} st, {rate:.2} syllables/s");
-    assert!((90.0..=98.0).contains(&median), "median {median}");
-    assert!((63.0..=75.0).contains(&p5), "p5 {p5}");
-    assert!((112.0..=125.0).contains(&p95), "p95 {p95}");
+    // the clone of his voice, 94 lines (MANNER.md): median 88 Hz, 5th to 95th percentile 66 to
+    // 120 Hz; the film's calm lines 90 to 98 and about 70 to 120
+    assert!((85.0..=93.0).contains(&median), "median {median}");
+    assert!((63.0..=72.0).contains(&p5), "p5 {p5}");
+    assert!((110.0..=122.0).contains(&p95), "p95 {p95}");
     assert!((8.5..=11.0).contains(&span), "p5-p95 {span}");
     assert!((9.0..=14.0).contains(&range), "range {range}");
     assert!((3.0..=3.5).contains(&rate), "rate {rate}");
+}
+
+/// A setting can be changed by its name (`prosody-cli --set`, `tools/manner.py --set`,
+/// `TRACT_SPEECH`), and a name that is not one is refused.
+#[test]
+fn settings_by_name() {
+    let mut p = Params::ultron();
+    for (k, v) in [("valley_dip", "0.4"), ("timing.comma_ms", "250"), ("loudness.accent_db", "1"), ("accent_final_strong", "off")] {
+        p.set(k, v).unwrap();
+    }
+    assert_eq!((p.valley_dip, p.timing.comma_ms, p.loudness.accent_db, p.accent_final_strong), (0.4, 250.0, 1.0, false));
+    assert!(p.set("nonsense", "1").is_err() && p.set("timing.nonsense", "1").is_err() && p.set("rate", "fast").is_err());
 }

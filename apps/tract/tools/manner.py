@@ -19,8 +19,10 @@ From a recording:
  - where they are: the letters of the known text aligned to the sound by a wav2vec 2.0 recogniser
    (torchaudio's WAV2VEC2_ASR_BASE_960H, fetched once into $MANNER_HOME/models, 360 MB), a word
    boundary half way between the last letter of one word and the first of the next, or at the edges
-   of a silence where one is (whisper's own word times were tried first: its first word of a line
-   and the words at a pause come out hundreds of ms off);
+   of a silence where one is. On Tract's own audio, where the plan says where the words are, the
+   boundaries come out 12 ms late with a spread of 24 ms (--align-check). Whisper's own word times
+   (which the recogniser could give) were not checked that way: they come in steps of 20 ms from
+   its attention, and each line costs a pass over a 30 s window;
  - pauses: silences of 150 ms and more between words;
  - F0 every 10 ms by pYIN (librosa), level as RMS in dB.
 From a plan: the same things as planned (prosody-cli --manner).
@@ -295,7 +297,6 @@ def plans(index, settings):
         sys.exit(f'prosody-cli: {r.stderr.strip()}')
     return {p['name']: p for p in map(json.loads, r.stdout.splitlines())}
 
-STOPS = {'P', 'T', 'K', 'B', 'D', 'G', 'P_h', 'T_h', 'K_h', 'CH', 'JH', 'Q'}
 
 def side_from_plan(p):
     """A plan in the shape of a recording's analysis (times in s)."""
@@ -479,7 +480,7 @@ def measure(names, plan, ref, tr):
         add('melody', 'range, 5th to 95th, st', f'{r95 - r5:.1f}', f'{t95 - t5:.1f}')
         add('melody', 'standard deviation, st', f'{rsd:.2f}', f'{tsd:.2f}')
     def per_line(S, med):
-        rg, sl, top, place = [], [], [], []
+        rg = []
         for n in names:
             f = S[n]['f0']; i = np.where(f > 0)[0]
             if len(i) < 20:
