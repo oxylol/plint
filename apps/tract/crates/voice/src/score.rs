@@ -158,6 +158,12 @@ pub struct ScoreOptions {
     pub voice_bar_lead_s: f64,
     /// ... and ends this long after the release.
     pub voice_bar_hold_s: f64,
+    /// The shape is made from "modal" (the voice as the character has it: only the chink
+    /// changes) instead of from VTL's "voiced-plosive" (JD3's folds: for Ultron a louder and
+    /// brighter voice in and right after every /b d g/).
+    pub voice_bar_modal: bool,
+    /// Also in a stop that follows a pause (voiced all through its closure, 80 ms and more).
+    pub voice_bar_after_pause: bool,
     /// A vowel after a pause starts with the folds together (the glottal shape "stop" until
     /// `vowel_attack_release_s` before the vowel, the lung pressure up `vowel_attack_pressure_s`
     /// before it): a hard attack, as English has it at the start of a phrase. Without it the
@@ -282,7 +288,9 @@ impl Default for ScoreOptions {
             voice_bar_ca: -0.25,
             voice_bar_xb: f64::NAN,
             voice_bar_lead_s: 0.040,
-            voice_bar_hold_s: 0.0,
+            voice_bar_hold_s: -0.070,
+            voice_bar_modal: true,
+            voice_bar_after_pause: false,
             vowel_attack: false,
             vowel_attack_release_s: 0.060,
             vowel_attack_pressure_s: 0.050,
@@ -356,6 +364,8 @@ impl ScoreOptions {
             "voice_bar_xb" => self.voice_bar_xb = one()?,
             "voice_bar_lead_s" => self.voice_bar_lead_s = one()?,
             "voice_bar_hold_s" => self.voice_bar_hold_s = one()?,
+            "voice_bar_modal" => self.voice_bar_modal = one()? != 0.0,
+            "voice_bar_after_pause" => self.voice_bar_after_pause = one()? != 0.0,
             "vowel_attack" => self.vowel_attack = one()? != 0.0,
             "vowel_attack_release_s" => self.vowel_attack_release_s = one()?,
             "vowel_attack_pressure_s" => self.vowel_attack_pressure_s = one()?,
@@ -650,7 +660,8 @@ fn make_voiced_closure_shape(score: &mut GesturalScore, opts: &ScoreOptions) -> 
     let (Some(ca), Some(xb), Some(xt)) = (index("CA"), index("XB"), index("XT")) else {
         return false;
     };
-    let Some(mut shape) = base.get_shape("voiced-plosive").cloned() else {
+    let from = if opts.voice_bar_modal { "modal" } else { "voiced-plosive" };
+    let Some(mut shape) = base.get_shape(from).cloned() else {
         return false;
     };
     shape.name = VOICED_CLOSURE.to_string();
@@ -952,7 +963,8 @@ fn closures(score: &mut GesturalScore, segs: &[Seg], opts: &ScoreOptions) {
                 // vowel after it (rule 11 lengthens that vowel by 25 ms), VTL's builder puts it in
                 // the stop: with Klatt's timing the closure is the stop's segment and the VOT runs
                 // into the next one.
-                let aspiration_after = release == Release::Aspirated && opts.aspiration_in_vowel && !next_fric;
+                // (Not in a song: there the vowel starts on the beat, and the aspiration stays before it.)
+                let aspiration_after = release == Release::Aspirated && opts.aspiration_in_vowel && !next_fric && !s.sung;
                 let mut closure_end = if aspiration_after { s.end } else { s.end - vot };
                 // Before a stop or nasal of another place: no release until that closure is made.
                 let unreleased = opts.stop_overlap_s >= 0.0
@@ -981,7 +993,9 @@ fn closures(score: &mut GesturalScore, segs: &[Seg], opts: &ScoreOptions) {
                     // VTL: the first segment's closure and glottal gesture start at t = 0.
                     closure_begin = t.max(0.0);
                 }
-                let voice_bar = release == Release::Voiced && opts.voice_bar;
+                // (Not after a pause: an English /b d g/ that starts a phrase has no voice before its
+                // release, and with 100 ms of it "Glue" was heard "Bow".)
+                let voice_bar = release == Release::Voiced && opts.voice_bar && (opts.voice_bar_after_pause || !s.after_pause);
                 let mut glottal_begin = closure_begin - 0.010;
                 if voice_bar {
                     // After a voiced sound the chink shuts while that sound is still on; after a
