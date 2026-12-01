@@ -183,7 +183,10 @@ fn card_of(v: &Value) -> Option<Card> {
     let uri = v["uri"].as_str()?.to_string();
     let title = v["name"].as_str().unwrap_or("").to_string();
     let (kind, subtitle) = match v["type"].as_str()? {
-        "playlist" => (Kind::Playlist, v["owner"]["display_name"].as_str().unwrap_or("").to_string()),
+        "playlist" => (Kind::Playlist, match v["owner"]["display_name"].as_str().unwrap_or("") {
+            "spotify" => "Spotify".to_string(),
+            o => o.to_string(),
+        }),
         "album" => (Kind::Album, names(&v["artists"])),
         "artist" => (Kind::Artist, "Artist".to_string()),
         _ => return None,
@@ -549,7 +552,7 @@ async fn run(wake: Wake, paths: Paths, silent: bool, rx_req: mpsc::Receiver<Requ
 }
 
 /// After a new song: is it liked, where is it playing from, what comes next.
-async fn after_track_change(sh: &Shared) {
+async fn after_track_change(sh: &Arc<Shared>) {
     let uri = match sh.state.lock().unwrap().track.as_ref() {
         Some(t) => t.uri.clone(),
         None => return,
@@ -557,8 +560,8 @@ async fn after_track_change(sh: &Shared) {
     if let Ok(v) = sh.api.get(&format!("/me/tracks/contains?ids={}", id_of(&uri))).await {
         sh.state.lock().unwrap().liked = v[0].as_bool().unwrap_or(false);
     }
-    if let Ok(v) = sh.api.get(&format!("/tracks/{}", id_of(&uri))).await {
-        if let Some(t) = track_of(&v) {
+    if let Some(t) = tracks_by_uri(sh, std::slice::from_ref(&uri)).await.into_iter().next() {
+        {
             let mut s = sh.state.lock().unwrap();
             if let Some(cur) = s.track.as_mut().filter(|c| c.uri == uri) {
                 cur.album = t.album;
@@ -838,6 +841,9 @@ async fn library(sh: &Arc<Shared>) -> R<Vec<Card>> {
         if c.title.is_empty() {
             c.title = "Playlist".into();
         }
+        if c.subtitle == "spotify" {
+            c.subtitle = "Spotify".into();
+        }
     }
     out.extend(albums.unwrap_or_default().iter().filter_map(|i| card_of(&i["album"])));
     out.extend(artists.unwrap_or_default().iter().filter_map(card_of));
@@ -845,27 +851,65 @@ async fn library(sh: &Arc<Shared>) -> R<Vec<Card>> {
     Ok(out)
 }
 
+/// Songs by uri, over the session, twelve at a time (the Web API's several-tracks lookup is closed to
+/// new apps: 403). In the order asked.
 async fn tracks_by_uri(sh: &Arc<Shared>, uris: &[String]) -> Vec<Track> {
-    let ids: Vec<&str> = uris.iter().filter(|u| u.starts_with("spotify:track:")).map(|u| id_of(u)).collect();
-    let mut out = vec![];
-    for chunk in ids.chunks(50) {
-        match sh.api.get(&format!("/tracks?ids={}", chunk.join(","))).await {
-            Ok(v) => out.extend(v["tracks"].as_array().map(|a| a.iter().filter_map(track_of).collect::<Vec<_>>()).unwrap_or_default()),
-            Err(e) => {
-                log::warn!("tracks: {e}");
-                break;
-            }
-        }
+    use librespot_metadata::Metadata;
+    let gate = Arc::new(tokio::sync::Semaphore::new(12));
+    let mut set = tokio::task::JoinSet::new();
+    for (i, u) in uris.iter().filter(|u| u.starts_with("spotify:track:")).enumerate() {
+        let (s, gate, u) = (sh.session.clone(), gate.clone(), u.clone());
+        set.spawn(async move {
+            let _permit = gate.acquire().await;
+            let id = librespot_core::SpotifyUri::from_uri(&u).ok()?;
+            let t = librespot_metadata::Track::get(&s, &id).await.ok()?;
+            Some((i, session_track(&t)))
+        });
     }
-    out
+    let mut got: Vec<(usize, Track)> = set.join_all().await.into_iter().flatten().collect();
+    got.sort_by_key(|g| g.0);
+    got.into_iter().map(|g| g.1).collect()
+}
+
+fn session_track(t: &librespot_metadata::Track) -> Track {
+    let cover = t.album.covers.0.iter().find(|c| matches!(c.size, librespot_metadata::image::ImageSize::DEFAULT)).or_else(|| t.album.covers.0.first());
+    Track {
+        uri: t.id.to_uri().unwrap_or_default(),
+        name: t.name.clone(),
+        artists: t.artists.0.iter().map(|a| (a.name.clone(), a.id.to_uri().unwrap_or_default())).collect(),
+        album: (t.album.name.clone(), t.album.id.to_uri().unwrap_or_default()),
+        image: cover.and_then(|c| c.id.to_base16().ok()).map(|h| format!("https://i.scdn.co/image/{h}")),
+        duration_ms: t.duration.max(0) as u32,
+        explicit: t.is_explicit,
+        playable: true,
+    }
 }
 
 async fn page(sh: &Arc<Shared>, uri: &str) -> R<Page> {
     let id = id_of(uri).to_string();
     if uri == LIKED {
-        let items = sh.api.pages("/me/tracks?limit=50", None, 40).await?;
-        let tracks: Vec<Track> = items.iter().filter_map(|i| track_of(&i["track"])).collect();
-        return Ok(Page { uri: uri.into(), kind: Kind::Liked, title: "Liked Songs".into(), subtitle: format!("{} songs", tracks.len()), tracks, ..Default::default() });
+        // the first 50 at once, then the rest page by page (1,600 songs is 32 requests)
+        let mut url = "/me/tracks?limit=50".to_string();
+        let mut tracks: Vec<Track> = vec![];
+        let mut total = 0;
+        for n in 0..60 {
+            let v = sh.api.get(&url).await?;
+            total = v["total"].as_u64().unwrap_or(0);
+            tracks.extend(v["items"].as_array().map(|a| a.iter().filter_map(|i| track_of(&i["track"])).collect::<Vec<_>>()).unwrap_or_default());
+            let next = v["next"].as_str().map(str::to_string);
+            let page = Page { uri: uri.into(), kind: Kind::Liked, title: "Liked Songs".into(), subtitle: format!("{total} songs"), tracks: tracks.clone(), ..Default::default() };
+            match next {
+                Some(nx) => {
+                    // show what has come so far: after the first page, then every fifth
+                    if n % 5 == 0 {
+                        sh.send(Event::Page(page));
+                    }
+                    url = nx;
+                }
+                None => return Ok(page),
+            }
+        }
+        return Ok(Page { uri: uri.into(), kind: Kind::Liked, title: "Liked Songs".into(), subtitle: format!("{total} songs"), tracks, ..Default::default() });
     }
     if uri.starts_with("spotify:folder:") {
         let items = sh.folders.lock().unwrap().get(uri).cloned().unwrap_or_default();
@@ -882,7 +926,7 @@ async fn page(sh: &Arc<Shared>, uri: &str) -> R<Page> {
                     uri: uri.into(),
                     kind: Kind::Playlist,
                     title: v["name"].as_str().unwrap_or("").into(),
-                    subtitle: format!("{} • {} songs", v["owner"]["display_name"].as_str().unwrap_or(""), tracks.len()),
+                    subtitle: format!("{} • {}", v["owner"]["display_name"].as_str().unwrap_or(""), songs(tracks.len())),
                     image: img(&v["images"]),
                     tracks,
                     ..Default::default()
@@ -893,7 +937,7 @@ async fn page(sh: &Arc<Shared>, uri: &str) -> R<Page> {
         let tracks = tracks_by_uri(sh, &l.uris).await;
         let owner = if l.owner == "spotify" { "Spotify".to_string() } else { l.owner };
         let _ = l.description;
-        return Ok(Page { uri: uri.into(), kind: Kind::Playlist, title: l.name, subtitle: format!("{owner} • {} songs", tracks.len()), image: l.image, tracks, ..Default::default() });
+        return Ok(Page { uri: uri.into(), kind: Kind::Playlist, title: l.name, subtitle: format!("{owner} • {}", songs(tracks.len())), image: l.image, tracks, ..Default::default() });
     }
     if uri.starts_with("spotify:album:") {
         let (p1, p2) = (format!("/albums/{id}"), format!("/me/albums/contains?ids={id}"));
@@ -917,7 +961,7 @@ async fn page(sh: &Arc<Shared>, uri: &str) -> R<Page> {
             uri: uri.into(),
             kind: Kind::Album,
             title: v["name"].as_str().unwrap_or("").into(),
-            subtitle: format!("{} • {year} • {} songs", names(&v["artists"]), tracks.len()),
+            subtitle: format!("{} • {year} • {}", names(&v["artists"]), songs(tracks.len())),
             image: img(&v["images"]),
             tracks,
             saved: saved.ok().and_then(|s| s[0].as_bool()),
@@ -925,11 +969,20 @@ async fn page(sh: &Arc<Shared>, uri: &str) -> R<Page> {
         });
     }
     if uri.starts_with("spotify:artist:") {
-        let (p1, p2, p3) = (format!("/artists/{id}"), format!("/artists/{id}/top-tracks?market=from_token"), format!("/artists/{id}/albums?include_groups=album,single&limit=50"));
-        let (a, top, albums) = tokio::join!(sh.api.get(&p1), sh.api.get(&p2), sh.api.get(&p3));
+        // top tracks are closed to new apps (403): over the session; releases at most 10 a page
+        let (p1, p3) = (format!("/artists/{id}"), format!("/artists/{id}/albums?include_groups=album,single&limit=10"));
+        let top = async {
+            use librespot_metadata::Metadata;
+            let au = librespot_core::SpotifyUri::from_uri(uri).ok()?;
+            let ar = librespot_metadata::Artist::get(&sh.session, &au).await.ok()?;
+            let country = sh.session.country();
+            let tt = ar.top_tracks.0.iter().find(|t| t.country == country).or_else(|| ar.top_tracks.0.first())?;
+            Some(tt.tracks.0.iter().take(10).filter_map(|u| u.to_uri().ok()).collect::<Vec<String>>())
+        };
+        let (a, top, albums) = tokio::join!(sh.api.get(&p1), top, sh.api.pages(&p3, None, 4));
         let a = a?;
-        let tracks: Vec<Track> = top.ok().and_then(|t| t["tracks"].as_array().map(|x| x.iter().filter_map(track_of).collect())).unwrap_or_default();
-        let all: Vec<Value> = albums.ok().and_then(|v| v["items"].as_array().cloned()).unwrap_or_default();
+        let tracks = tracks_by_uri(sh, &top.unwrap_or_default()).await;
+        let all: Vec<Value> = albums.unwrap_or_default();
         let pick = |g: &str| Shelf {
             title: if g == "album" { "Albums".into() } else { "Singles and EPs".into() },
             cards: all
@@ -943,7 +996,7 @@ async fn page(sh: &Arc<Shared>, uri: &str) -> R<Page> {
                 })
                 .collect(),
         };
-        let followers = a["followers"]["total"].as_u64().map(|n| format!("{} followers", group(n))).unwrap_or_default();
+        let followers = a["followers"]["total"].as_u64().filter(|n| *n > 0).map(|n| format!("{} followers", group(n))).unwrap_or_default();
         return Ok(Page {
             uri: uri.into(),
             kind: Kind::Artist,
@@ -956,6 +1009,10 @@ async fn page(sh: &Arc<Shared>, uri: &str) -> R<Page> {
         });
     }
     Err(format!("can't open {uri}"))
+}
+
+fn songs(n: usize) -> String {
+    if n == 1 { "1 song".into() } else { format!("{n} songs") }
 }
 
 fn group(n: u64) -> String {

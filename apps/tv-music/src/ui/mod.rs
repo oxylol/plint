@@ -1059,7 +1059,7 @@ pub fn page_blocks(p: &Page) -> Vec<Block> {
     }
     b.extend(p.items.iter().cloned().map(Block::Item));
     b.extend(p.shelves.iter().filter(|s| !s.cards.is_empty()).cloned().map(Block::Shelf));
-    if p.tracks.is_empty() && p.items.is_empty() && p.shelves.is_empty() {
+    if p.tracks.is_empty() && p.items.is_empty() && p.shelves.iter().all(|s| s.cards.is_empty()) {
         b.push(Block::Empty("Nothing here".into()));
     }
     b
