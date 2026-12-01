@@ -36,7 +36,8 @@ pub const MAX_CHUNK_S: f64 = 30.0;
 /// ... or with more phones than this (VTL's score has at most 1024 slices, the stretches
 /// between any two gesture boundaries of the five tract tiers: about 3 a phone).
 pub const MAX_CHUNK_PHONES: usize = 250;
-/// Output gain on VTL's samples: speech at the speaking pressure peaks near -8 dBFS.
+/// Output gain on VTL's samples: speech at the speaking pressure peaks near -8 dBFS (times the
+/// character's own gain, `Voice::gain`).
 pub const GAIN: f64 = 4.0;
 /// Above this the samples are bent softly towards 1 (loud singing), so they never clip.
 pub const SOFT_LIMIT: f64 = 0.9;
@@ -337,6 +338,7 @@ pub fn synthesize(
         let mut tds = TdsModel::new();
         let mut out = Vec::with_capacity(FRAME_SAMPLES);
         let mut first = true;
+        let gain = GAIN * voice.gain;
         for (chunk, (frames, t_score)) in plan.chunks.iter().zip(rx) {
             let t = std::time::Instant::now();
             let mut synth = Synthesizer::new();
@@ -352,7 +354,7 @@ pub fn synthesize(
                 out.clear();
                 for &x in part {
                     let fade = (pos.min(len.saturating_sub(pos + 1)) as f64 / FADE_SAMPLES as f64).min(1.0);
-                    out.push(limit(x * GAIN * fade));
+                    out.push(limit(x * gain * fade));
                     pos += 1;
                 }
                 let r = sink(&out);

@@ -51,6 +51,57 @@ pub fn tract_speaker_path() -> String {
     format!("{}/speaker/tract.speaker", env!("CARGO_MANIFEST_DIR"))
 }
 
+/// Who speaks: what is done to the fitted speaker (JD3 with the English shapes) before it
+/// talks. `ULTRON.md` has how Ultron's was set against the actor's clips.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Character {
+    /// The throat's length against the speaker's (`Voice::set_tube_length_scale`).
+    pub tube_length_scale: f64,
+    /// The voice quality: control parameters of the glottis model's shapes, as
+    /// (shape, parameter, value).
+    pub glottis: Vec<(&'static str, &'static str, f64)>,
+    /// Loudness on top of `render::GAIN` (a softer voice quality is quieter at the same lung
+    /// pressure).
+    pub gain: f64,
+}
+
+impl Character {
+    /// The speaker as fitted: VocalTractLab's JD3, modal voice.
+    pub fn plain() -> Character {
+        Character { tube_length_scale: 1.0, glottis: Vec::new(), gain: 1.0 }
+    }
+
+    /// Ultron: a throat 6% longer (every resonance that much lower: a larger body), and the
+    /// actor's voice quality on every voiced sound: the folds a little apart and a chink left
+    /// open (soft, husky: less buzz above 1 kHz, breath noise), a shorter phase lag between
+    /// their lower and upper edges (H1 up), every second pulse a fifth weaker (the gravel), a
+    /// little more flutter and more breath noise.
+    pub fn ultron() -> Character {
+        Character {
+            tube_length_scale: 1.06,
+            glottis: vec![
+                ("modal", "XB", 0.01965),
+                ("modal", "XT", 0.0305),
+                ("modal", "CA", 0.1),
+                ("modal", "PL", 0.9),
+                ("modal", "DP", 0.2),
+                ("modal", "FL", 40.0),
+                ("modal", "AS", -8.0),
+            ],
+            gain: 1.45,
+        }
+    }
+
+    /// By name (`ultron`, `plain`), for a command line or an environment variable.
+    pub fn named(name: &str) -> Option<Character> {
+        match name.trim().to_ascii_lowercase().as_str() {
+            "ultron" => Some(Character::ultron()),
+            "plain" | "jd3" => Some(Character::plain()),
+            _ => None,
+        }
+    }
+}
+
 /// A loaded speaker, ready to speak. `render` works on copies of the models, so one voice can
 /// serve several threads at once.
 pub struct Voice {
@@ -60,6 +111,8 @@ pub struct Voice {
     glottis: Mutex<Box<dyn Glottis>>,
     /// The score settings (VTL's and the English ones).
     pub score_options: score::ScoreOptions,
+    /// Loudness on top of `render::GAIN` (the character's).
+    pub gain: f64,
 }
 
 /// How to render.
@@ -125,8 +178,31 @@ impl fmt::Display for RenderError {
 impl std::error::Error for RenderError {}
 
 impl Voice {
-    /// Loads a speaker file with the English shapes (`speaker/tract.speaker`).
+    /// Loads a speaker file with the English shapes (`speaker/tract.speaker`) as Ultron
+    /// (`TRACT_CHARACTER=plain` gives the speaker as fitted).
     pub fn load(speaker_file: &Path) -> Result<Voice, String> {
+        let character = match std::env::var("TRACT_CHARACTER") {
+            Ok(name) if !name.trim().is_empty() => {
+                Character::named(&name).ok_or_else(|| format!("TRACT_CHARACTER={name}: ultron or plain"))?
+            }
+            _ => Character::ultron(),
+        };
+        Voice::load_as(speaker_file, &character)
+    }
+
+    /// Loads a speaker file with the English shapes and makes it the character.
+    pub fn load_as(speaker_file: &Path, character: &Character) -> Result<Voice, String> {
+        let mut voice = Voice::load_plain(speaker_file)?;
+        voice.set_tube_length_scale(character.tube_length_scale);
+        for &(shape, param, value) in &character.glottis {
+            voice.set_glottis_shape_param(shape, param, value)?;
+        }
+        voice.gain = character.gain;
+        Ok(voice)
+    }
+
+    /// Loads a speaker file with the English shapes, with nothing done to it.
+    pub fn load_plain(speaker_file: &Path) -> Result<Voice, String> {
         let path = speaker_file.to_str().ok_or_else(|| format!("{}: not a UTF-8 path", speaker_file.display()))?;
         if !speaker_file.is_file() {
             return Err(format!("{path}: no such speaker file"));
@@ -142,7 +218,12 @@ impl Voice {
             .get(s.selected_glottis)
             .ok_or_else(|| format!("{path}: no glottis model"))?
             .clone_box();
-        Ok(Voice { vocal_tract: *s.vocal_tract, glottis: Mutex::new(glottis), score_options: score::ScoreOptions::default() })
+        Ok(Voice {
+            vocal_tract: *s.vocal_tract,
+            glottis: Mutex::new(glottis),
+            score_options: score::ScoreOptions::default(),
+            gain: 1.0,
+        })
     }
 
     /// The speaker file to use: `TRACT_SPEAKER`, else this crate's `speaker/tract.speaker`.
@@ -151,6 +232,59 @@ impl Voice {
             Some(p) if !p.is_empty() => PathBuf::from(p),
             _ => PathBuf::from(tract_speaker_path()),
         }
+    }
+
+    /// A longer (or shorter) throat: every length of the tube times `k`, so every resonance
+    /// divided by it; the shapes stay. 1 is the speaker as fitted.
+    pub fn set_tube_length_scale(&mut self, k: f64) {
+        self.vocal_tract.tube_length_scale = k.clamp(0.7, 1.4);
+    }
+
+    /// A mouth that opens less (or more): the jaw angle of every English vowel shape times `f`
+    /// (the angle is negative when the jaw is open, so 0.7 closes it by 30%).
+    pub fn scale_vowel_jaw(&mut self, f: f64) {
+        for s in self.vocal_tract.shapes.iter_mut().filter(|s| s.name.starts_with("en-")) {
+            s.param[VocalTract::JA] *= f;
+        }
+    }
+
+    /// A soft palate that does not quite close: the velum opening (VO) of every English vowel
+    /// shape (-0.1 is shut tight, 0 just shut, above it the nose is coupled in).
+    pub fn set_vowel_velum(&mut self, vo: f64) {
+        for s in self.vocal_tract.shapes.iter_mut().filter(|s| s.name.starts_with("en-")) {
+            s.param[VocalTract::VO] = vo;
+        }
+    }
+
+    pub fn tube_length_scale(&self) -> f64 {
+        self.vocal_tract.tube_length_scale
+    }
+
+    /// Sets a control parameter (by its short name: `CA`, `DP`, `AS` …) of one of the glottis
+    /// model's shapes (`modal`, `voiced-fricative` …): the voice quality.
+    pub fn set_glottis_shape_param(&mut self, shape: &str, param: &str, value: f64) -> Result<(), String> {
+        let mut g = self.glottis.lock().unwrap_or_else(|e| e.into_inner());
+        let base = g.base_mut();
+        let k = base
+            .control_param
+            .iter()
+            .position(|p| p.name == param)
+            .ok_or_else(|| format!("the glottis has no parameter {param}"))?;
+        let (lo, hi) = (base.control_param[k].min, base.control_param[k].max);
+        if !(lo..=hi).contains(&value) {
+            return Err(format!("{param} must be between {lo} and {hi}"));
+        }
+        let s = base.get_shape_mut(shape).ok_or_else(|| format!("the glottis has no shape {shape}"))?;
+        s.control_param[k] = value;
+        Ok(())
+    }
+
+    /// A control parameter of a glottal shape.
+    pub fn glottis_shape_param(&self, shape: &str, param: &str) -> Option<f64> {
+        let g = self.glottis.lock().unwrap_or_else(|e| e.into_inner());
+        let base = g.base();
+        let k = base.control_param.iter().position(|p| p.name == param)?;
+        base.get_shape(shape).map(|s| s.control_param[k])
     }
 
     /// A copy of the glottis model.

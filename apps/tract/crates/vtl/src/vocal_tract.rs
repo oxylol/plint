@@ -232,6 +232,10 @@ pub struct VocalTract {
     pub center_line: [CenterLinePoint; VocalTract::NUM_CENTERLINE_POINTS as usize],
     pub cross_section: [CrossSection; VocalTract::NUM_CENTERLINE_POINTS as usize],
     pub tube_section: [TubeSection; VocalTract::NUM_TUBE_SECTIONS as usize],
+    /// Plint's own (not in the C++): every length of the tube this tract gives (`get_tube`) is
+    /// multiplied by this: a longer throat with the same shapes, all resonances lower by the same
+    /// ratio. 1 leaves the tube as VocalTractLab makes it, to the bit.
+    pub tube_length_scale: f64,
 
     /// Position and opening of the velo-pharyngeal port.
     pub nasal_port_pos_cm: f64,
@@ -437,6 +441,7 @@ impl VocalTract {
             center_line: [CenterLinePoint::default(); VocalTract::NUM_CENTERLINE_POINTS as usize],
             cross_section: [CrossSection::default(); VocalTract::NUM_CENTERLINE_POINTS as usize],
             tube_section: [TubeSection::default(); VocalTract::NUM_TUBE_SECTIONS as usize],
+            tube_length_scale: 1.0,
             nasal_port_pos_cm: 0.0,
             nasal_port_area_cm2: 0.0,
             incisor_pos_cm: 0.0,
@@ -5264,13 +5269,15 @@ impl VocalTract {
         let mut articulator = [Articulator::OtherArticulator; N];
         let a = &self.anatomy;
 
-        tube.init_piriform_fossa(a.piriform_fossa_length_cm, a.piriform_fossa_volume_cm3);
-        tube.init_subglottal_cavity(a.subglottal_cavity_length_cm);
-        tube.init_nasal_cavity(a.nasal_cavity_length_cm);
+        // Plint: the length scale (x * 1.0 is x, so the C++'s tube stays to the bit at 1).
+        let k = self.tube_length_scale;
+        tube.init_piriform_fossa(a.piriform_fossa_length_cm * k, a.piriform_fossa_volume_cm3 * k);
+        tube.init_subglottal_cavity(a.subglottal_cavity_length_cm * k);
+        tube.init_nasal_cavity(a.nasal_cavity_length_cm * k);
 
         for i in 0..N {
             let ts = &self.tube_section[i];
-            length_cm[i] = ts.length;
+            length_cm[i] = ts.length * k;
             area_cm2[i] = ts.area;
             articulator[i] = ts.articulator;
         }
@@ -5281,7 +5288,7 @@ impl VocalTract {
             &length_cm,
             &area_cm2,
             &articulator,
-            self.incisor_pos_cm,
+            self.incisor_pos_cm * k,
             tongue_tip_side_elevation,
         );
         tube.set_velum_opening(self.nasal_port_area_cm2);

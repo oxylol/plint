@@ -237,3 +237,72 @@ fn the_closure_search_finds_vtls_gestures() {
         print!("{ours}");
     }
 }
+
+#[test]
+fn ultron_is_the_fitted_speaker_with_a_longer_throat_and_his_voice_quality() {
+    use voice::fit::{Evaluator, PHONATION_GLOTTIS_AREA_CM2};
+    use voice::Character;
+    let path = Voice::default_speaker();
+    let plain = Voice::load_as(&path, &Character::plain()).unwrap();
+    let ultron = Voice::load_as(&path, &Character::ultron()).unwrap();
+    assert_eq!(Character::named("Ultron"), Some(Character::ultron()));
+    assert_eq!(Character::named("plain"), Some(Character::plain()));
+    assert_eq!(Character::named("someone"), None);
+    assert_eq!(plain.tube_length_scale(), 1.0);
+    assert_eq!(plain.gain, 1.0);
+    let k = ultron.tube_length_scale();
+    assert!(k > 1.05 && k < 1.2, "{k}");
+
+    // Every resonance of a vowel is lower by the throat's ratio (the shapes are the same).
+    let formants = |v: &Voice, shape: &str| -> Vec<f64> {
+        let (vt, _) = v.models();
+        let mut ev = Evaluator::new(&vt);
+        let p = vt.shapes[vt.get_shape_index(shape) as usize].param;
+        ev.set_shape(&p);
+        ev.formants_at(PHONATION_GLOTTIS_AREA_CM2).0
+    };
+    for shape in ["en-AX", "en-IY", "en-AA", "en-UW"] {
+        let (a, b) = (formants(&plain, shape), formants(&ultron, shape));
+        for n in 0..3 {
+            let ratio = a[n] / b[n];
+            assert!((ratio / k - 1.0).abs() < 0.03, "{shape} F{}: {} against {} ({ratio:.3}, throat {k})", n + 1, a[n], b[n]);
+        }
+    }
+
+    // The voice quality: the folds further apart than modal, and what is not his is untouched.
+    for p in ["XB", "XT", "CA", "DP"] {
+        let (a, b) = (plain.glottis_shape_param("modal", p).unwrap(), ultron.glottis_shape_param("modal", p).unwrap());
+        assert!(b > a, "{p}: {b} against {a}");
+    }
+    assert_eq!(plain.glottis_shape_param("voiceless-fricative", "XT"), ultron.glottis_shape_param("voiceless-fricative", "XT"));
+    let mut v = Voice::load_as(&path, &Character::plain()).unwrap();
+    assert!(v.set_glottis_shape_param("modal", "CA", 9.0).is_err());
+    assert!(v.set_glottis_shape_param("modal", "ZZ", 0.0).is_err());
+    assert!(v.set_glottis_shape_param("nobody", "CA", 0.0).is_err());
+}
+
+#[test]
+fn the_plain_character_and_the_film_layer() {
+    use voice::effect::Effect;
+    use voice::Character;
+    let path = Voice::default_speaker();
+    let plain = Voice::load_as(&path, &Character::plain()).unwrap();
+    let a = plain.render("No strings.", &opts(2)).unwrap();
+    let b = voice().render("No strings.", &opts(2)).unwrap();
+    // The same words at the same times, another voice.
+    assert_eq!(a.phones, b.phones);
+    assert_eq!(a.samples.len(), b.samples.len());
+    assert!(a.samples != b.samples);
+    let rms = |x: &[f64]| (x.iter().map(|v| v * v).sum::<f64>() / x.len() as f64).sqrt();
+    // The character's gain makes up for the softer voice: within 3 dB of the plain one.
+    let d = 20.0 * (rms(&b.samples) / rms(&a.samples)).log10();
+    assert!(d.abs() < 3.0, "Ultron is {d:.1} dB from the plain voice");
+    // The film's layer: as long, as loud (within 2 dB), in range, and not the same samples.
+    let mut wet = Vec::new();
+    Effect::new(b.sample_rate).process(&b.samples, &mut wet);
+    assert_eq!(wet.len(), b.samples.len());
+    assert!(wet.iter().all(|x| x.is_finite() && x.abs() < 1.0));
+    let d = 20.0 * (rms(&wet) / rms(&b.samples)).log10();
+    assert!(d.abs() < 2.0, "the layer changes the level by {d:.1} dB");
+    assert!(wet != b.samples);
+}

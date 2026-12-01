@@ -1,6 +1,11 @@
 //! Speak a text into a WAV file.
 //!
-//! `say "text" -o out.wav [--rate X] [--pitch ST] [--threads N] [--speaker FILE] [--plan]`
+//! `say "text" -o out.wav [--rate X] [--pitch ST] [--threads N] [--speaker FILE] [--plan] [--effect]`
+//!
+//! `--effect` also writes the voice with the film's layer on it (`voice::effect`), as
+//! `out.fx.wav` beside `out.wav`. `--character plain` speaks as the fitted speaker (JD3), not
+//! as Ultron (`voice::Character`). `--length K`, `--gain G`, `--jaw F`, `--velum VO` and
+//! `--glottis shape.PARAM=value` change the throat for an experiment (`Voice`'s setters).
 //!
 //! The text may hold `<sing …>…</sing>` blocks (prosody's SONG.md). `--plan` prints the phones
 //! (start, duration, symbol, word) instead of synthesising; `--file F` reads the text from a
@@ -27,6 +32,12 @@ fn level(samples: &[f64]) -> (f64, f64) {
     (20.0 * peak.max(1e-9).log10(), 20.0 * rms.max(1e-9).log10())
 }
 
+fn wet(dry: &[f64], sample_rate: u32) -> Vec<f64> {
+    let mut out = Vec::new();
+    voice::effect::Effect::new(sample_rate).process(dry, &mut out);
+    out
+}
+
 fn main() {
     let mut opts = RenderOptions::default();
     let mut out = PathBuf::from("say.wav");
@@ -37,6 +48,13 @@ fn main() {
     let mut dir = PathBuf::from(".");
     let mut jobs = 1usize;
     let mut settings: Vec<(String, String)> = Vec::new();
+    let mut length: Option<f64> = None;
+    let mut jaw: Option<f64> = None;
+    let mut velum: Option<f64> = None;
+    let mut gain: Option<f64> = None;
+    let mut effect = false;
+    let mut character: Option<String> = None;
+    let mut glottis: Vec<(String, String, f64)> = Vec::new();
     let mut args = std::env::args().skip(1);
     let num = |v: Option<String>, what: &str| -> f64 {
         v.and_then(|s| s.parse().ok()).unwrap_or_else(|| die(format!("{what} needs a number")))
@@ -49,6 +67,9 @@ fn main() {
             "--threads" => opts.threads = num(args.next(), "--threads") as usize,
             "--speaker" => speaker = PathBuf::from(args.next().unwrap_or_default()),
             "--plan" => plan_only = true,
+            "--effect" => effect = true,
+            "--character" => character = Some(args.next().unwrap_or_default()),
+            "--gain" => gain = Some(num(args.next(), "--gain")),
             "--list" => list = Some(PathBuf::from(args.next().unwrap_or_default())),
             "--dir" => dir = PathBuf::from(args.next().unwrap_or_default()),
             "--jobs" => jobs = (num(args.next(), "--jobs") as usize).max(1),
@@ -57,21 +78,54 @@ fn main() {
                 let (k, v) = kv.split_once('=').unwrap_or_else(|| die(format!("--opt {kv}: key=value")));
                 settings.push((k.to_string(), v.to_string()));
             }
+            "--length" => length = Some(num(args.next(), "--length")),
+            "--jaw" => jaw = Some(num(args.next(), "--jaw")),
+            "--velum" => velum = Some(num(args.next(), "--velum")),
+            "--glottis" => {
+                // shape.PARAM=value, as "modal.CA=0.08"
+                let kv = args.next().unwrap_or_default();
+                let parsed = kv.split_once('=').and_then(|(k, v)| Some((k.split_once('.')?, v.parse::<f64>().ok()?)));
+                let Some(((shape, param), v)) = parsed else { die(format!("--glottis {kv}: shape.PARAM=value")) };
+                glottis.push((shape.to_string(), param.to_string(), v));
+            }
             "--file" => {
                 let f = args.next().unwrap_or_default();
                 text = Some(std::fs::read_to_string(&f).unwrap_or_else(|e| die(format!("{f}: {e}"))));
             }
             "-h" | "--help" => {
-                println!("say \"text\" -o out.wav [--rate X] [--pitch ST] [--threads N] [--speaker FILE] [--plan] [--file F] [--opt key=value]");
+                println!("say \"text\" -o out.wav [--rate X] [--pitch ST] [--threads N] [--speaker FILE] [--plan] [--effect] [--character ultron|plain] [--file F] [--opt key=value]");
+                println!("    experiments: [--length K] [--jaw F] [--velum VO] [--glottis shape.PARAM=value]");
                 println!("say --list sets.tsv --dir DIR [--jobs J] [...]");
                 return;
             }
             _ => text = Some(a),
         }
     }
-    let mut voice = Voice::load(&speaker).unwrap_or_else(|e| die(e));
+    let mut voice = match &character {
+        Some(name) => {
+            let c = voice::Character::named(name).unwrap_or_else(|| die(format!("--character {name}: ultron or plain")));
+            Voice::load_as(&speaker, &c)
+        }
+        None => Voice::load(&speaker),
+    }
+    .unwrap_or_else(|e| die(e));
     for (k, v) in &settings {
         voice.score_options.set(k, v).unwrap_or_else(|e| die(e));
+    }
+    if let Some(k) = length {
+        voice.set_tube_length_scale(k);
+    }
+    if let Some(f) = jaw {
+        voice.scale_vowel_jaw(f);
+    }
+    if let Some(v) = velum {
+        voice.set_vowel_velum(v);
+    }
+    if let Some(g) = gain {
+        voice.gain = g;
+    }
+    for (shape, param, v) in &glottis {
+        voice.set_glottis_shape_param(shape, param, *v).unwrap_or_else(|e| die(e));
     }
 
     if let Some(list) = list {
@@ -97,6 +151,9 @@ fn main() {
                     match voice.render(text, &opts) {
                         Ok(r) => {
                             vtl::api::Vtl::save_wav(&r.samples, path.to_str().unwrap());
+                            if effect {
+                                vtl::api::Vtl::save_wav(&wet(&r.samples, r.sample_rate), path.with_extension("fx.wav").to_str().unwrap());
+                            }
                             let secs = r.samples.len() as f64 / r.sample_rate as f64;
                             let (pk, rms) = level(&r.samples);
                             lines.lock().unwrap().push(format!(
@@ -143,6 +200,13 @@ fn main() {
     let (pk, rms) = level(&r.samples);
     if !vtl::api::Vtl::save_wav(&r.samples, out.to_str().unwrap_or("say.wav")) {
         die(format!("could not write {}", out.display()));
+    }
+    if effect {
+        let path = out.with_extension("fx.wav");
+        let w = wet(&r.samples, r.sample_rate);
+        let (pk, rms) = level(&w);
+        vtl::api::Vtl::save_wav(&w, path.to_str().unwrap_or("say.fx.wav"));
+        println!("{}: with the film's layer, peak {pk:.1} dBFS, rms {rms:.1} dBFS", path.display());
     }
     println!(
         "{}: {:.2} s, rendered in {:.2} s ({:.2} s per s of audio), peak {pk:.1} dBFS, rms {rms:.1} dBFS",
