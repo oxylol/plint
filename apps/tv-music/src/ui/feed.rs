@@ -73,7 +73,8 @@ pub enum Dir {
 #[derive(Clone, Debug)]
 pub enum Action {
     Open(Card),
-    Play { context: String, index: Option<usize>, track: Option<String>, shuffle: bool },
+    /// `tracks`: the songs around it when there is no playlist or album (search results), so Next goes on.
+    Play { context: String, index: Option<usize>, track: Option<String>, shuffle: bool, tracks: Vec<String> },
     Menu(Track),
     Save { uri: String, on: bool },
     Filter(usize),
@@ -197,8 +198,8 @@ impl Feed {
         let col = self.col();
         match self.focused()? {
             Block::Buttons { context, btns, saved } => Some(match btns.get(col)? {
-                Btn::Play => Action::Play { context: context.clone(), index: None, track: None, shuffle: false },
-                Btn::Shuffle => Action::Play { context: context.clone(), index: None, track: None, shuffle: true },
+                Btn::Play => Action::Play { context: context.clone(), index: None, track: None, shuffle: false, tracks: vec![] },
+                Btn::Shuffle => Action::Play { context: context.clone(), index: None, track: None, shuffle: true, tracks: vec![] },
                 Btn::Save => Action::Save { uri: context.clone(), on: !saved },
             }),
             Block::Shelf(s) => s.cards.get(col).cloned().map(Action::Open),
@@ -210,7 +211,14 @@ impl Feed {
                 } else if !t.playable {
                     None
                 } else {
-                    Some(Action::Play { context: context.clone().unwrap_or_else(|| t.uri.clone()), index: *index, track: Some(t.uri.clone()), shuffle: false })
+                    let tracks = match context {
+                        Some(_) => vec![],
+                        None => self.blocks.iter().filter_map(|b| match b {
+                            Block::Track { t, context: None, .. } if t.playable => Some(t.uri.clone()),
+                            _ => None,
+                        }).collect(),
+                    };
+                    Some(Action::Play { context: context.clone().unwrap_or_default(), index: *index, track: Some(t.uri.clone()), shuffle: false, tracks })
                 }
             }
             Block::Item(c) => Some(Action::Open(c.clone())),

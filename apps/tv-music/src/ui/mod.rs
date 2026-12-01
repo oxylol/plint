@@ -430,7 +430,7 @@ impl App {
     fn act(&mut self, a: Action) {
         match a {
             Action::Open(card) => self.open(card),
-            Action::Play { context, index, track, shuffle } => self.send(Request::Play { context, index, track, shuffle }),
+            Action::Play { context, index, track, shuffle, tracks } => self.send(Request::Play { context, index, track, shuffle, tracks }),
             Action::Menu(t) => self.open_menu(t),
             Action::Save { uri, on } => {
                 self.send(Request::Save(uri.clone(), on));
@@ -857,8 +857,10 @@ impl App {
         cover(p, &mut self.images, t.image.as_deref(), cr, false, images::LARGE);
         let x = 580.0;
         let w = W - x - 90.0;
-        text(p, pos2(x, 128.0), Align2::LEFT_TOP, "PLAYING FROM", bold(13.0), SUB, w);
-        text(p, pos2(x, 150.0), Align2::LEFT_TOP, &self.player.context_title, font(18.0), TEXT, w);
+        if !self.player.context_title.is_empty() {
+            text(p, pos2(x, 128.0), Align2::LEFT_TOP, "PLAYING FROM", bold(13.0), SUB, w);
+            text(p, pos2(x, 150.0), Align2::LEFT_TOP, &self.player.context_title, font(18.0), TEXT, w);
+        }
         let tr = text_rows(p, pos2(x, 250.0), Align2::LEFT_TOP, &t.name, bold(if t.name.len() > 30 { 34.0 } else { 46.0 }), TEXT, w, 2);
         text(p, pos2(x, tr.bottom() + 10.0), Align2::LEFT_TOP, &t.artist_names(), font(24.0), SUB, w);
         // progress
@@ -870,7 +872,12 @@ impl App {
         p.rect_filled(Rect::from_min_size(bar.min, vec2(w * frac, 5.0)), CornerRadius::same(2), if row == 0 { GREEN } else { TEXT });
         if row == 0 {
             p.circle_filled(pos2(x + w * frac, py + 2.5), 9.0, TEXT);
-            text(p, pos2(x + w / 2.0, py + 26.0), Align2::CENTER_TOP, "◀ ▶  10 s", font(14.0), SUB, 200.0);
+            // the arrows drawn, not typed: Figtree has no ◀ ▶
+            let hx = x + w / 2.0;
+            let (ay, l, r) = (py + 35.0, hx - 40.0, hx - 22.0);
+            tri(p, [pos2(l + 4.0, ay + 5.0), pos2(l + 4.0, ay - 5.0), pos2(l - 5.0, ay)], SUB);
+            tri(p, [pos2(r - 4.0, ay - 5.0), pos2(r - 4.0, ay + 5.0), pos2(r + 5.0, ay)], SUB);
+            text(p, pos2(hx - 8.0, py + 26.0), Align2::LEFT_TOP, "10 s", font(14.0), SUB, 100.0);
         }
         text(p, pos2(x, py + 18.0), Align2::LEFT_TOP, &fmt_ms(pos), font(15.0), SUB, 100.0);
         text(p, pos2(x + w, py + 18.0), Align2::RIGHT_TOP, &fmt_ms(t.duration_ms), font(15.0), SUB, 100.0);

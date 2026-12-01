@@ -194,12 +194,13 @@ fn page(uri: &str, saved: &HashSet<String>) -> Page {
     p
 }
 
+fn pool() -> Vec<Track> {
+    ["spotify:playlist:indie", "spotify:playlist:dw", "spotify:album:mimi", "spotify:playlist:rr"].iter().flat_map(|u| tracks_for(u, 40)).collect()
+}
+
 fn search(q: &str) -> SearchResults {
     let ql = q.to_lowercase();
-    let pool: Vec<Track> = ["spotify:playlist:indie", "spotify:playlist:dw", "spotify:album:mimi", "spotify:playlist:rr"]
-        .iter()
-        .flat_map(|u| tracks_for(u, 40))
-        .collect();
+    let pool = pool();
     let mut tracks: Vec<Track> = pool.iter().filter(|t| t.name.to_lowercase().contains(&ql) || t.artist_names().to_lowercase().contains(&ql)).cloned().collect();
     if tracks.is_empty() {
         tracks = tracks_for(&format!("search:{q}"), 6);
@@ -291,8 +292,16 @@ pub fn start(wake: Wake) -> Backend {
                         Request::Library => send(Event::Library(library())),
                         Request::Page(uri) => send(Event::Page(page(&uri, &p.saved))),
                         Request::Search(q) => send(Event::Search(search(&q))),
-                        Request::Play { context, index, shuffle, .. } => {
-                            let pg = page(&context, &p.saved);
+                        Request::Play { context, index, track, shuffle, tracks } => {
+                            let pg = if context.is_empty() {
+                                // songs from search: play those, in that order
+                                let pool = pool();
+                                let tracks = tracks.iter().filter_map(|u| pool.iter().find(|t| &t.uri == u).cloned()).collect();
+                                Page { tracks, ..Default::default() }
+                            } else {
+                                page(&context, &p.saved)
+                            };
+                            let index = track.as_ref().and_then(|u| pg.tracks.iter().position(|t| &t.uri == u)).or(index);
                             p.order = pg.tracks.clone();
                             if shuffle {
                                 let h = hash(&context);

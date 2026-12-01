@@ -586,11 +586,15 @@ async fn after_track_change(sh: &Arc<Shared>) {
 }
 
 async fn refresh_queue(sh: &Shared) {
-    if let Ok(v) = sh.api.get("/me/player/queue").await {
-        let next: Vec<Track> = v["queue"].as_array().map(|a| a.iter().filter_map(track_of).collect()).unwrap_or_default();
-        let mut s = sh.state.lock().unwrap();
-        s.queue.clear();
-        s.next = next;
+    match sh.api.get("/me/player/queue").await {
+        Ok(v) => {
+            let next: Vec<Track> = v["queue"].as_array().map(|a| a.iter().filter_map(track_of).collect()).unwrap_or_default();
+            log::info!("queue: {} next", next.len());
+            let mut s = sh.state.lock().unwrap();
+            s.queue.clear();
+            s.next = next;
+        }
+        Err(e) => log::warn!("queue: {e}"),
     }
 }
 
@@ -630,7 +634,7 @@ async fn handle(sh: &Arc<Shared>, r: Request) -> R<()> {
             sh.remember(&r.playlists);
             sh.send(Event::Search(r));
         }
-        Request::Play { context, index, track, shuffle } => {
+        Request::Play { context, index, track, shuffle, tracks } => {
             let ctx = if context == LIKED { format!("spotify:user:{}:collection", sh.session.username()) } else { context.clone() };
             let opts = LoadRequestOptions {
                 start_playing: true,
@@ -639,7 +643,9 @@ async fn handle(sh: &Arc<Shared>, r: Request) -> R<()> {
                 playing_track: track.clone().map(PlayingTrack::Uri).or(index.map(|i| PlayingTrack::Index(i as u32))),
             };
             sp.activate().map_err(e)?;
-            let req = if ctx.starts_with("spotify:track:") {
+            let req = if !tracks.is_empty() {
+                LoadRequest::from_tracks(tracks, opts)
+            } else if ctx.starts_with("spotify:track:") {
                 LoadRequest::from_tracks(vec![ctx], opts)
             } else {
                 LoadRequest::from_context_uri(ctx, opts)
@@ -686,6 +692,10 @@ async fn handle(sh: &Arc<Shared>, r: Request) -> R<()> {
             // the Web API only adds to the end of the queue: "Play next" is the same as "Add to queue"
             sh.api.call(reqwest::Method::POST, &format!("/me/player/queue?uri={}&device_id={DEVICE_ID}", enc(&t.uri)), None).await?;
             sh.send(Event::Toast("Added to queue".into()));
+            sh.state.lock().unwrap().queue.push(t);
+            sh.push_state();
+            // Spotify's queue shows it a moment later
+            tokio::time::sleep(Duration::from_millis(2500)).await;
             refresh_queue(sh).await;
             sh.push_state();
         }

@@ -123,7 +123,7 @@ pub enum Icon {
     Backspace,
 }
 
-fn tri(p: &Painter, pts: [Pos2; 3], color: Color32) {
+pub fn tri(p: &Painter, pts: [Pos2; 3], color: Color32) {
     p.add(Shape::convex_polygon(pts.to_vec(), color, PathStroke::NONE));
 }
 
@@ -171,7 +171,13 @@ pub fn icon(p: &Painter, which: Icon, c: Pos2, s: f32, color: Color32) {
             }
         }
         Icon::Heart => {
-            p.add(Shape::closed_line(heart_points(c, s * 0.9), st));
+            // two open halves: a closed line mitres its two sharp points into long spikes
+            let pts = heart_points(c, s * 0.9);
+            let (l, r) = pts.split_at(32);
+            p.add(Shape::line(l.iter().copied().chain(std::iter::once(r[0])).collect(), st));
+            p.add(Shape::line(r.iter().copied().chain(std::iter::once(l[0])).collect(), st));
+            p.circle_filled(l[0], w / 2.0, color);
+            p.circle_filled(r[0], w / 2.0, color);
         }
         Icon::HeartFilled => {
             let pts = heart_points(c, s * 0.9);

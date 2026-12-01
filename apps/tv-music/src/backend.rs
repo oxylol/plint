@@ -11,7 +11,7 @@ pub enum Request {
     Search(String),
     /// Play a playlist, album or artist from a track (its uri, or its index in what the page shows),
     /// or from the start. A track uri as the context plays that song alone (then autoplay).
-    Play { context: String, index: Option<usize>, track: Option<String>, shuffle: bool },
+    Play { context: String, index: Option<usize>, track: Option<String>, shuffle: bool, tracks: Vec<String> },
     PlayPause,
     /// From the media session, which says play or pause rather than toggle.
     Resume,

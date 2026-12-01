@@ -44,7 +44,9 @@ struct Logger;
 static LOGGER: Logger = Logger;
 impl log::Log for Logger {
     fn enabled(&self, m: &log::Metadata) -> bool {
-        m.level() <= log::Level::Info && (m.target().starts_with("main") || m.level() <= log::Level::Warn)
+        // DESK_DEBUG=<target prefix> shows that library's debug lines too
+        let debug = std::env::var("DESK_DEBUG").ok().is_some_and(|p| !p.is_empty() && m.target().starts_with(&p));
+        (debug && m.level() <= log::Level::Debug) || (m.level() <= log::Level::Info && (m.target().starts_with("main") || m.level() <= log::Level::Warn))
     }
     fn log(&self, r: &log::Record) {
         if self.enabled(r.metadata()) {
@@ -60,7 +62,7 @@ fn main() {
     let spotify = args.iter().position(|a| a == "--spotify").and_then(|i| args.get(i + 1)).cloned();
     if spotify.is_some() {
         // the backend's own log lines (sign-in, rate limits, the sound's loudness)
-        log::set_max_level(log::LevelFilter::Info);
+        log::set_max_level(if std::env::var_os("DESK_DEBUG").is_some() { log::LevelFilter::Debug } else { log::LevelFilter::Info });
         let _ = log::set_logger(&LOGGER);
     }
     let results: Arc<Mutex<Vec<String>>> = Arc::default();
