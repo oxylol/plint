@@ -138,3 +138,40 @@ equaliser's cut at 690 Hz and of the second voice.
 - The actor's low first resonance in the throat itself (see above): it is in the film's layer.
 - His manner beyond pitch and pace (LISTEN.md): where he pauses, which words he leans on.
 - More of the actor: two lines are little. With more clean clips the same tools give a better fit.
+
+## Round two (2026-12-01): against the clone
+
+Filip listened and said it still needed to sound more human and more like Ultron: the tone, the
+way he talks and the words; the voice and his manner. He chose his voice clone of the actor as
+the thing to tune against. It has said 94 lines (`/mnt/storage/plint/tract/clone`, `index.tsv`;
+the four sets in `listen/`), and three tools measure against it: `tools/judge.py` (likeness by
+a speaker embedding, naturalness by UTMOS), `tools/manner.py` (timing and melody,
+`crates/prosody/MANNER.md`), `tools/vowels.py` (his vowels one by one, SHAPES.md "Ultron's
+vowels"). `tools/pc_say.sh` and `tools/pc_wer.sh` render and recognise on his PC.
+
+On all 94 lines, the throat alone:
+
+| | first night | + manner and jitter | + vowels half way |
+|---|---|---|---|
+| likeness to the clone (the film clips: 0.68; two different men: 0.1-0.3) | 0.075 | 0.115 | 0.145 |
+| naturalness, UTMOS (1-5) | 3.23 | 3.26 | 3.27 |
+| words wrong of 720 (Harvard, Ultron lines, carrier words, manner) | 105 | 116 | 115 |
+
+What the measures showed on the way:
+
+- Likeness is in the fine shape of the spectrum sound by sound. The clone's own LPC filter
+  (order 20) driven by a plain pulse train keeps 0.53 of its 0.79, at order 8 only 0.13; Tract's
+  filter with the same pulse train gives 0.01. A long-term equaliser changes nothing (Tract
+  with the clone's long-term spectrum 0.055; the clone with Tract's 0.78).
+- Double pulsing at 0.2 (the first night's gravel) put a line halfway between the harmonics
+  (90th percentile +7.8 dB over its surroundings; the clone +2.8). It is back at 0.05, and the
+  pitch wanders 2.5% at random instead (`render::Quality::jitter`): the line is gone (+0.8),
+  likeness on six lines 0.056 to 0.082, UTMOS 3.07 to 3.14.
+- The folds: soft (the character) likeness 0.145 and UTMOS 3.27; half way to modal 0.112 and
+  3.40; modal 0.069 and 3.53; the words the same. The two measures pull apart, so this is for
+  Filip's ear (clips in the listen folder). The soft folds also lift F1 by about 9%.
+- No machine ear says "human": UTMOS gives the clone 2.1 and Tract 3.2 (NISQA and torchaudio's
+  SQUIM likewise): they reward a clean signal. UTMOS is used between two versions of the same
+  voice only.
+- The first night's numbers above were against two film clips; the equaliser of the film's
+  layer is still the one fitted to those and has not been fitted again to the clone.
