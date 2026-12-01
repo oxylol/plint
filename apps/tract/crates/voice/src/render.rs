@@ -307,6 +307,11 @@ pub fn chunk_frames(
     frames
 }
 
+/// How the synthesis uses its threads.
+pub fn parallel_options(threads: usize) -> parallel::Options {
+    parallel::Options::threads(threads)
+}
+
 /// Synthesises a plan, giving the samples to the sink in blocks as they are made. A second
 /// thread builds the next chunk's score while this one synthesises (the scores' closure searches
 /// are about a third of the work).
@@ -317,7 +322,7 @@ pub fn synthesize(
     sink: &mut dyn FnMut(&[f64]) -> ControlFlow<()>,
 ) {
     let threads = if opts.threads == 0 { parallel::default_threads() } else { opts.threads };
-    let popts = parallel::Options::threads(threads);
+    let popts = parallel_options(threads);
     let timing = std::env::var_os("TRACT_TIMING").is_some();
     let t_start = std::time::Instant::now();
     std::thread::scope(|scope| {
