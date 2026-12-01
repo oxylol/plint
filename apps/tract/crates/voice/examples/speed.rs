@@ -1,7 +1,9 @@
 //! Where the time of a render goes, stage by stage, each alone so `perf stat` and `perf record`
 //! can look at one thing. Every stage prints its CPU time per second of audio and a hash of what
 //! it made (the bits of the samples or of the tubes): the same hash before and after a change
-//! means the same bits.
+//! means the same bits. `synth` and `render` also say how long the calling thread (the
+//! acoustics) was busy: on a box with other work, the wall time cannot go below that, and
+//! without other work it is little more (plus the first score, for `render`).
 //!
 //! ```text
 //! speed dump "text" FRAMES      the frames of every chunk into a file (the scores are built here)
@@ -219,7 +221,7 @@ fn main() {
             let mut tds = TdsModel::new();
             let mut h = Hash::new();
             let mut stats = parallel::Stats::default();
-            let t0 = Instant::now();
+            let (c0, t0) = (cpu_s(), Instant::now());
             for frames in &chunks {
                 let mut synth = Synthesizer::new();
                 synth.init(&mut *glottis, &mut tds);
@@ -232,8 +234,13 @@ fn main() {
                 stats.helped += s.helped;
                 stats.interpolated += s.interpolated;
             }
-            let wall = t0.elapsed().as_secs_f64();
-            println!("synth on {threads}: {a:.2} s of audio, wall {wall:.3} s ({:.3} per s), {stats:?}, hash {:016x}", wall / a, h.0);
+            let (cpu, wall) = (cpu_s() - c0, t0.elapsed().as_secs_f64());
+            println!(
+                "synth on {threads}: {a:.2} s of audio, wall {wall:.3} s ({:.3} per s), the calling thread busy {cpu:.3} s ({:.3} per s), {stats:?}, hash {:016x}",
+                wall / a,
+                cpu / a,
+                h.0
+            );
         }
         "diff" => {
             // The samples with each switch against the exact ones: the signal-to-difference
@@ -298,7 +305,7 @@ fn main() {
             let mut h = Hash::new();
             let mut samples = 0usize;
             let mut first = None;
-            let t0 = Instant::now();
+            let (c0, t0) = (cpu_s(), Instant::now());
             voice
                 .render_stream(&arg, &opts, |part| {
                     first.get_or_insert_with(|| t0.elapsed().as_secs_f64());
@@ -307,12 +314,13 @@ fn main() {
                     ControlFlow::Continue(())
                 })
                 .unwrap();
-            let wall = t0.elapsed().as_secs_f64();
+            let (cpu, wall) = (cpu_s() - c0, t0.elapsed().as_secs_f64());
             let a = samples as f64 / RATE;
             println!(
-                "render on {}: {a:.2} s of audio, wall {wall:.3} s ({:.3} per s), first audio {:.0} ms, hash {:016x}",
+                "render on {}: {a:.2} s of audio, wall {wall:.3} s ({:.3} per s), the calling thread busy {cpu:.3} s ({:.3} per s), first audio {:.0} ms, hash {:016x}",
                 if n == 0 { parallel::default_threads() } else { n },
                 wall / a,
+                cpu / a,
                 first.unwrap_or(0.0) * 1000.0,
                 h.0
             );

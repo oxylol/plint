@@ -123,13 +123,94 @@ talks), 42 notes:
 ## Speed
 
 A two-sentence reply ("I have no wish to frighten you. I simply want you to listen.", 4.87 s of
-audio with lead and tail) on 3 synthesis threads plus the score builder, Plint's i5-4690 while
-another build ran: 4.2-4.3 s (0.86-0.88 s per second of audio), first audio after 363-382 ms.
-Each stretch between pauses is its own score: the first is built (about 350 ms) while nothing
-else runs, the next ones while the one before is synthesised. The closure search was VTL's
-step by step (867 and 1185 ms for the two scores); it now doubles and bisects over the same
-2.5 ms grid (350 and 522 ms), and a test checks that it puts the same gestures as VTL's.
-Synthesis alone: 0.78 s per second of audio on 3 threads, 2.35 on one.
+audio with lead and tail). Each stretch between pauses is its own score: the first is built
+while nothing else runs (the first audio waits for it), the next ones while the one before is
+synthesised. The closure search was VTL's step by step (867 and 1185 ms for the two scores); it
+doubles and bisects over the same 2.5 ms grid, and a test checks that it puts the same gestures
+as VTL's. Synthesis: worker threads work out the vocal tract shapes ahead, the calling thread
+runs the acoustics (the glottis and the TdsModel, sample by sample, which cannot be split).
+
+The speed round of 2026-12-01 (every change below gives the same samples to the last bit; the
+tests against the C++ pass as they were). Seconds of computing per second of audio, each stage
+alone on one thread, Plint's i5-4690:
+
+| | before | after |
+|---|---|---|
+| the scores (closure searches) | 0.20 | 0.10 |
+| the vocal tract shapes (`calculate_all`, `get_tube`) | 1.60 | 0.84 |
+| the acoustics | 0.75 | 0.53 |
+| a whole render, all threads together | 2.6 | 1.5 |
+
+The whole render on 3 synthesis threads plus the score builder was 4.2-4.3 s (0.86-0.88 s per
+second of audio) with the first audio after 363-382 ms. Measured again with two other jobs on
+the box, before and after in turns: 4.54 s (0.93) and 462 ms before, 3.04 s (0.63) and 227 ms
+after; on 4 threads 4.39 s and 3.13 s; the synthesis alone on 3 threads 4.01 s (0.82) and
+2.72 s (0.56). The acoustics are the limit now: the calling thread is busy 0.56 s per second of
+audio (it was 0.80), and a fourth thread adds nothing. The first score takes about 190 ms
+(350 before).
+
+What was changed:
+
+- The shapes (`surface.rs`, `vocal_tract.rs`): a cross-section cuts eleven surfaces with a
+  plane, 165 times a frame. Before each cut the C++ clears a flag on every vertex and edge of
+  the surface: now a counter of the planes (a sixth of the time). The tile lists name a triangle
+  once for every tile it lies in and the C++ cuts it each time: now once (the repeats changed no
+  profile; their place in the C++ list still counts for its limit of 2048 cuts). A triangle
+  with its three corners on one side of the plane is not cut: its edges are not looked at. The
+  cuts read coordinates and corner numbers from short lists beside the 96-byte vertices and
+  136-byte triangles, and walk the tiles' own lists instead of a copy.
+- The acoustics (`tds.rs`): the Cholesky solve runs over row slices instead of index lists,
+  does the forward substitution along with the factorization, and leaves out the products with
+  the zeros outside a row's envelope where they cannot change the number. The network
+  components of a section (a dozen divisions and roots) are kept while its geometry has the
+  same bits: half of the sections never change. For the others, and for the new pressures and
+  wall currents, each division is done for eight sections at once, which the compiler packs two
+  to the divider's turn. A noise source that is off no longer clears its buffers every sample.
+- The scores (`gestural_score.rs`): every closure check computes the curves, and each time all
+  25 were cleared over their whole 60 s and the F0 curve converted to Hz over 60 s: now over the
+  score's length.
+
+Tried and left out: link-time optimisation, one codegen unit and `target-cpu=haswell` (the
+same bits each time, no gain outside the noise of the measurement); the Cholesky envelope
+copied into one short stretch of memory (3% slower); reusing a frame's shape when its
+parameters repeat (at most 5% of the frames of a line do). Not built: the tube's interpolation, its
+area filter and the moving sections' components do not depend on the acoustics and could be
+worked out ahead by another thread, about a seventh of the calling thread's time, at the price
+of 5 kB a sample handed between threads.
+
+Two switches give up the last bits for more (`vtl::parallel::Options`, both off; `voice` reads
+them from the environment; `crates/vtl/tests/options.rs` holds each to a tolerance):
+
+| | whole render, 3 threads | calling thread busy | against the exact samples |
+|---|---|---|---|
+| exact | 3.04 s (0.63); all threads together 1.5 | 0.56 | |
+| `TRACT_FAST_SOLVER=1` | 2.42 s (0.50) | 0.44 | 131-157 dB below the signal over five texts, the worst 50 ms 96 dB; the 16-bit WAV of the line above differs in 4 bytes |
+| both | 2.26 s (0.46); all threads together 0.93 | 0.42 | as the next row |
+| `TRACT_GEOMETRY_STEP=2` alone | 2.89 s (0.59); all threads together 1.45 to 1.04 | 0.54 | 12-26 dB below the signal (24-36 dB with the noise sources off) |
+
+- `fast_solver`: the acoustics' equations (97 flows a sample) are solved by eliminating the
+  flows from the ends of the branches inwards, without the fill and the one long chain of
+  divisions of VTL's envelope Cholesky (`tds::SolverType::LeavesFirst`). The same solution up to
+  rounding; nothing to hear is expected, and nothing can be seen in a 16-bit file.
+- `geometry_step 2`: the vocal tract is worked out for every second frame (5 ms) and the tubes
+  between are interpolated. Closures and releases move by up to about a millisecond and the
+  noise is another draw of the same noise, so the samples differ much more than the sound should;
+  it wants a listen and a word error rate before it is switched on. Steps 3 and 4 measure about
+  the same.
+
+To measure (the head of `crates/voice/examples/speed.rs` lists the stages; each prints a hash of
+its bits, the same before and after a change that keeps the samples):
+
+```
+cargo build --release -p voice --bins --examples
+S=$CARGO_TARGET_DIR/release/examples/speed
+T="I have no wish to frighten you. I simply want you to listen."
+perf stat -e task-clock,instructions $S render "$T" 3      # whole render: wall, calling thread, first audio
+$S dump "$T" /tmp/line.frames                              # the frames, for the stages alone:
+$S geometry /tmp/line.frames; $S acoustics /tmp/line.frames 2; $S synth /tmp/line.frames 3; $S score "$T" 2
+TRACT_FAST_SOLVER=1 $S render "$T" 3; $S diff "$T" 3       # a switch, and each switch against the exact samples
+TRACT_TIMING=1 $CARGO_TARGET_DIR/release/say "$T" -o /tmp/x.wav
+```
 
 ## Level
 
