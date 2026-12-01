@@ -134,7 +134,8 @@ fn a_reply_sings_and_song_errors_keep_their_place() {
 
 #[test]
 fn long_replies_are_cut_at_their_pauses() {
-    let text = "One. Two, three. Four.";
+    // (a comma between two phrases of five syllables and more: a shorter one is run on, with no pause)
+    let text = "One. Two or three of them, and then the other four. Five.";
     let plan = render::plan(text, &RenderOptions::default()).unwrap();
     assert_eq!(plan.chunks.len(), 4);
     for w in plan.chunks.windows(2) {
