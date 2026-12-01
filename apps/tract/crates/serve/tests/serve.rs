@@ -383,8 +383,8 @@ fn bad_input_gets_a_clean_answer() {
     let r = post(p, "/api/plan", &serde_json::json!({ "text": "ö".repeat(1001) }).to_string());
     assert_eq!(r.status, 413);
     assert!(r.json()["error"].as_str().unwrap().contains("1000"));
-    let r = post(p, "/api/plan", &serde_json::json!({ "text": "a ".repeat(500) }).to_string());
-    assert_eq!(r.status, 200);
+    // (asked as a stream and left at its head: the real voice takes a minute over 500 words)
+    assert_eq!(Live::open(p, "/api/say?stream=1", &say_body(&"a ".repeat(500))).status, 200);
 
     // a body too big is refused from its Content-Length, before it is read
     let r = raw(p, b"POST /api/say HTTP/1.1\r\nHost: x\r\nContent-Length: 10000000\r\n\r\n{\"text\":");

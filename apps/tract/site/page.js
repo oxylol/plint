@@ -275,17 +275,17 @@
     item.urls = {};
   }
 
-  // Seconds of sound arriving a second, since the first of it came (the wait before that is not its pace),
-  // or over the last second and a half if it has slowed since. `null` until there is enough to tell.
+  // Seconds of sound arriving a second, lately: over the last half of the time since the first of it came
+  // (the wait before that is not its pace, and the voice's first pieces come slower than the rest), a
+  // quarter of a second at least and a second and a half at most. `null` until there is enough to tell.
   function pace(item) {
     var a = item.arr, now = performance.now();
     if (!a.length) return null;
-    var dt = (now - a[0][0]) / 1000, last = a[a.length - 1][1];
-    if (dt < 0.2) return null;
-    var all = (last - a[0][1]) / item.rate / dt, k = a.length - 1;
-    if (dt < 1.5) return all;
-    while (k > 0 && now - a[k][0] < 1500) k--;
-    return Math.min(all, (last - a[k][1]) / item.rate / ((now - a[k][0]) / 1000));
+    var age = now - a[0][0], k = a.length - 1;
+    if (age < 200) return null;
+    var from = now - Math.min(1500, Math.max(250, age / 2));
+    while (k > 0 && a[k][0] > from) k--;
+    return (a[a.length - 1][1] - a[k][1]) / item.rate / ((now - a[k][0]) / 1000);
   }
 
   function fileName(text) {
@@ -432,7 +432,7 @@
     if (it.done) return true;
     var ahead = (pl.have - pl.pos) / R, r = pace(it);
     if (ahead < AHEAD || r == null) return false;
-    if (it.under) r *= 0.93;                                // it ran dry once: a little more room this time
+    if (it.under) r *= 0.88;                                // it ran dry once: more room this time
     // what is still to come, at the pace it comes, must be here before the play head needs it
     return (it.frames - (it.got >> 2)) / it.rate / Math.max(r, 0.01) <= (pl.n - pl.pos) / R - AHEAD;
   }
@@ -764,7 +764,7 @@
       if (!pl) return null;
       var R = au.ctx.sampleRate, it = pl.item;
       return { state: pl.state, pos: where() / R, have: pl.have / R, total: pl.n / R, arrived: it.got >> 2, frames: it.frames, done: it.done, cut: it.cut,
-        under: it.under, held: it.held, first: it.first, effect: effect, rate: R, context: au.ctx.state, pieces: pl.src.length };
+        under: it.under, held: it.held, first: it.first, pace: it.done ? null : pace(it), effect: effect, rate: R, context: au.ctx.state, pieces: pl.src.length };
     }
   };
 })();
