@@ -63,19 +63,23 @@ pub struct Character {
     /// Loudness on top of `render::GAIN` (a softer voice quality is quieter at the same lung
     /// pressure).
     pub gain: f64,
+    /// What is laid over the score's frames (jitter, shimmer, softer folds when quiet).
+    pub quality: render::Quality,
 }
 
 impl Character {
     /// The speaker as fitted: VocalTractLab's JD3, modal voice.
     pub fn plain() -> Character {
-        Character { tube_length_scale: 1.0, glottis: Vec::new(), gain: 1.0 }
+        Character { tube_length_scale: 1.0, glottis: Vec::new(), gain: 1.0, quality: render::Quality::none() }
     }
 
     /// Ultron: a throat 6% longer (every resonance that much lower: a larger body), and the
     /// actor's voice quality on every voiced sound: the folds a little apart and a chink left
     /// open (soft, husky: less buzz above 1 kHz, breath noise), a shorter phase lag between
-    /// their lower and upper edges (H1 up), every second pulse a fifth weaker (the gravel), a
-    /// little more flutter and more breath noise.
+    /// their lower and upper edges (H1 up), a little more flutter, more breath noise, and no
+    /// two periods alike: the pitch wanders 2.5% at random (`render::Quality`). The glottis
+    /// model's own double pulsing stays at JD3's 0.05: at 0.2 it brought the same numbers but
+    /// as a line halfway between the harmonics that the clone does not have (ULTRON.md).
     pub fn ultron() -> Character {
         Character {
             tube_length_scale: 1.06,
@@ -84,11 +88,11 @@ impl Character {
                 ("modal", "XT", 0.0305),
                 ("modal", "CA", 0.1),
                 ("modal", "PL", 0.9),
-                ("modal", "DP", 0.2),
                 ("modal", "FL", 40.0),
-                ("modal", "AS", -8.0),
+                ("modal", "AS", -4.0),
             ],
             gain: 1.45,
+            quality: render::Quality { jitter: 0.025, shimmer: 0.0, soft_cm_per_db: 0.0 },
         }
     }
 
@@ -113,6 +117,8 @@ pub struct Voice {
     pub score_options: score::ScoreOptions,
     /// Loudness on top of `render::GAIN` (the character's).
     pub gain: f64,
+    /// What is laid over the score's frames: jitter, shimmer, softer folds when quiet.
+    pub quality: render::Quality,
 }
 
 /// How to render.
@@ -198,6 +204,7 @@ impl Voice {
             voice.set_glottis_shape_param(shape, param, value)?;
         }
         voice.gain = character.gain;
+        voice.quality = character.quality.clone();
         Ok(voice)
     }
 
@@ -223,6 +230,7 @@ impl Voice {
             glottis: Mutex::new(glottis),
             score_options: score::ScoreOptions::default(),
             gain: 1.0,
+            quality: render::Quality::none(),
         })
     }
 

@@ -11,7 +11,12 @@ Over the voiced frames (YIN finds a pitch, within 30 dB of the loudest), at 16 k
    length of a uniform tube with the same F3 and F4 (c = 35000 cm/s; F3 = 5c/4L, F4 = 7c/4L);
  - H1-H2 (the first two harmonics, dB: breathy is high, pressed is low), the cepstral peak
    prominence (dB: a clear, regular voice is high), jitter (cycle to cycle, %) from YIN's pitch;
- - the share of creak: voiced frames below 70 Hz.
+ - the share of creak: voiced frames below 70 Hz;
+ - how clean the harmonics stand out of what lies between them, in three bands (0.1-1, 1-2.5 and
+   2.5-5 kHz): the peak at each harmonic against the dip halfway to the next, dB, median over the
+   frames (a buzzer's harmonics stand 20 dB and more clear all the way up; a person's sink into
+   breath noise above 2 kHz), and shimmer (the level's change from one 10 ms to the next once the
+   slow movement is taken out, dB).
 """
 import sys, wave, json
 import numpy as np
@@ -85,6 +90,8 @@ def analyse(files):
     spec_sum, n_frames = None, 0
     F = [[], [], [], []]
     h1h2, cpp, f0s, jit, slopes = [], [], [], [], []
+    pv = [[], [], []]
+    shim = []
     N = 1024
     win = np.hanning(N)
     freqs = np.fft.rfftfreq(N, 1 / SR)
@@ -94,6 +101,10 @@ def analyse(files):
         top = db.max()
         hop = int(0.01 * SR)
         prev = 0.0
+        vd = [(i, d) for i, (f, d) in enumerate(zip(f0, db)) if f > 0 and d >= top - 30]
+        for a in range(2, len(vd) - 2):
+            if vd[a + 2][0] - vd[a - 2][0] == 4:   # five voiced frames in a row
+                shim.append(abs(vd[a][1] - (vd[a - 2][1] + vd[a - 1][1] + vd[a + 1][1] + vd[a + 2][1]) / 4))
         for i, (f, d) in enumerate(zip(f0, db)):
             if f <= 0 or d < top - 30:
                 prev = 0.0; continue
@@ -113,6 +124,13 @@ def analyse(files):
                 lo, hi = np.searchsorted(freqs, [k * f * 0.92 - 8, k * f * 1.08 + 8])
                 return 10 * np.log10(S[lo:hi + 1].max() + 1e-20)
             h1h2.append(harm(1) - harm(2))
+            def dip(k):
+                lo, hi = np.searchsorted(freqs, [(k + 0.5) * f - 0.15 * f, (k + 0.5) * f + 0.15 * f])
+                return 10 * np.log10(S[lo:hi + 1].min() + 1e-20)
+            for b, (lo_hz, hi_hz) in enumerate([(100, 1000), (1000, 2500), (2500, 5000)]):
+                ks = [k for k in range(1, int(hi_hz / f)) if lo_hz <= k * f]
+                if ks:
+                    pv[b].append(np.mean([harm(k) - dip(k) for k in ks]))
             ks = np.arange(1, int(4000 / f) + 1)
             hs = np.array([harm(k) for k in ks])
             if len(ks) >= 8:
@@ -151,6 +169,8 @@ def analyse(files):
         'F1': med(F[0]), 'F2': med(F[1]), 'F3': f3, 'F4': f4,
         'tube_cm_F3': 5 * 35000 / (4 * f3), 'tube_cm_F4': 7 * 35000 / (4 * f4),
         'h1_h2_db': med(h1h2), 'cpp_db': med(cpp), 'jitter_pct': 100 * med(jit),
+        'shimmer_db': med(shim), 'harm_low_db': med(pv[0]), 'harm_mid_db': med(pv[1]), 'harm_high_db': med(pv[2]),
+        'cpp_p10': float(np.percentile(cpp, 10)), 'cpp_p90': float(np.percentile(cpp, 90)),
         'slope_db_oct': med(slopes),
         'low_minus_mid_db': band(100, 1000) - band(1000, 4000),
         'low_minus_high_db': band(100, 1000) - band(4000, 8000),
@@ -169,7 +189,8 @@ def main():
         res[name] = analyse(files.split(','))
     names = list(res)
     keys = ['voiced_s', 'f0_median', 'f0_p5', 'f0_p95', 'creak_share', 'F1', 'F2', 'F3', 'F4', 'tube_cm_F3', 'tube_cm_F4',
-            'h1_h2_db', 'cpp_db', 'jitter_pct', 'slope_db_oct', 'low_minus_mid_db', 'low_minus_high_db']
+            'h1_h2_db', 'cpp_db', 'cpp_p10', 'cpp_p90', 'jitter_pct', 'shimmer_db', 'harm_low_db', 'harm_mid_db', 'harm_high_db',
+            'slope_db_oct', 'low_minus_mid_db', 'low_minus_high_db']
     print(f"{'':20}" + ''.join(f"{n:>12}" for n in names))
     for k in keys:
         print(f"{k:20}" + ''.join(f"{res[n][k]:12.2f}" for n in names))

@@ -16,7 +16,12 @@ use prosody::reply::{self, Part};
 use prosody::{song, speech, Performance};
 use std::ops::{ControlFlow, Range};
 use vtl::gestural_score::GesturalScore;
+use vtl::glottis::geometric::GeometricGlottis;
 use vtl::glottis::{FREQUENCY, MAX_CONTROL_PARAMS, PRESSURE};
+
+/// The folds' abduction at the vocal processes, lower and upper edge (the geometric glottis).
+const LOWER_END_X: usize = GeometricGlottis::LOWER_END_X;
+const UPPER_END_X: usize = GeometricGlottis::UPPER_END_X;
 use vtl::parallel::{self, Frame};
 use vtl::synthesizer::Synthesizer;
 use vtl::tds::TdsModel;
@@ -266,6 +271,51 @@ fn track_at(v: &[f32], t_s: f64) -> f64 {
     v[i] as f64 * (1.0 - u) + v[i + 1] as f64 * u
 }
 
+/// What a living voice does that a score does not say: no two periods are alike. Set by the
+/// character (`Voice::quality`); all zero leaves the frames as the score and prosody give them.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Quality {
+    /// Jitter: the pitch wanders at random from one 2.5 ms frame to the next, this much of
+    /// itself (standard deviation; 0.01 is 1%), smoothed over about a period. Random, where
+    /// the glottis model's own "double pulsing" makes every second pulse different, which is
+    /// heard (and seen, as a line halfway between the harmonics) as a machine's roughness.
+    pub jitter: f64,
+    /// Shimmer: the same for the lung pressure.
+    pub shimmer: f64,
+    /// The folds give way when he speaks softly and close up when he leans on a word: cm of
+    /// abduction (both edges) per dB below the loudness track's 0.
+    pub soft_cm_per_db: f64,
+}
+
+impl Quality {
+    pub fn none() -> Quality {
+        Quality { jitter: 0.0, shimmer: 0.0, soft_cm_per_db: 0.0 }
+    }
+}
+
+/// The share of the jitter a sung note keeps.
+const SUNG_JITTER: f64 = 0.3;
+
+/// A small deterministic source of normal numbers (the same text gives the same samples).
+struct Noise(u64);
+
+impl Noise {
+    fn uniform(&mut self) -> f64 {
+        // splitmix64
+        self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
+        let mut z = self.0;
+        z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+        z ^= z >> 31;
+        (z >> 11) as f64 / (1u64 << 53) as f64
+    }
+
+    /// Roughly normal, mean 0 and deviation 1 (twelve uniforms).
+    fn normal(&mut self) -> f64 {
+        (0..12).map(|_| self.uniform()).sum::<f64>() - 6.0
+    }
+}
+
 /// The frames of one chunk: the score's parameters every 110 samples, with prosody's F0 and the
 /// lung pressure scaled by the loudness.
 pub fn chunk_frames(
@@ -274,6 +324,18 @@ pub fn chunk_frames(
     plan: &Plan,
     chunk: &Chunk,
     score_opts: &ScoreOptions,
+) -> Vec<Frame> {
+    chunk_frames_with(vt, glottis, plan, chunk, score_opts, &Quality::none())
+}
+
+/// As `chunk_frames`, with the character's voice quality over it.
+pub fn chunk_frames_with(
+    vt: &mut VocalTract,
+    glottis: &mut dyn vtl::glottis::Glottis,
+    plan: &Plan,
+    chunk: &Chunk,
+    score_opts: &ScoreOptions,
+    quality: &Quality,
 ) -> Vec<Frame> {
     let t0 = chunk.samples.start as f64 / SAMPLE_RATE as f64;
     let dur_s = (chunk.samples.end - chunk.samples.start) as f64 / SAMPLE_RATE as f64;
@@ -295,12 +357,35 @@ pub fn chunk_frames(
     let mut frames = Vec::with_capacity(n + 1);
     let mut tract = [0.0; VocalTract::NUM_PARAMS];
     let mut gp = [0.0; MAX_CONTROL_PARAMS];
+    // The wander of pitch and pressure: white noise through a one-pole filter over the frames
+    // (half of the last value kept: about a period at his pitch), back to deviation 1.
+    let live = *quality != Quality::none();
+    let mut noise = Noise(0x7261_6374 ^ (chunk.samples.start as u64).wrapping_mul(0x2545_F491_4F6C_DD1D));
+    const KEEP: f64 = 0.5;
+    let unit = (1.0 - KEEP * KEEP).sqrt();
+    let (mut wander_f0, mut wander_p) = (0.0, 0.0);
+    let mut sung_at = 0usize;
     for j in 0..=n {
         let pos_s = (j * FRAME_SAMPLES) as f64 / SAMPLE_RATE as f64;
         gs.get_params(pos_s, Some(&mut tract), Some(&mut gp));
         let t = t0 + pos_s;
         gp[FREQUENCY] = track_at(&plan.f0_hz, t).clamp(40.0, 600.0);
-        gp[PRESSURE] *= prosody::pressure_factor(track_at(&plan.level_db, t) as f32) as f64;
+        let level_db = track_at(&plan.level_db, t);
+        gp[PRESSURE] *= prosody::pressure_factor(level_db as f32) as f64;
+        if live {
+            wander_f0 = KEEP * wander_f0 + unit * noise.normal();
+            wander_p = KEEP * wander_p + unit * noise.normal();
+            // A sung note is held steadier than a spoken one.
+            while sung_at < phones.len() && phones[sung_at].end_s < pos_s {
+                sung_at += 1;
+            }
+            let steady = if phones.get(sung_at).is_some_and(|p| p.sung && p.begin_s <= pos_s) { SUNG_JITTER } else { 1.0 };
+            gp[FREQUENCY] = (gp[FREQUENCY] * (1.0 + quality.jitter * steady * wander_f0)).clamp(40.0, 600.0);
+            gp[PRESSURE] = (gp[PRESSURE] * (1.0 + quality.shimmer * wander_p)).max(0.0);
+            let open = (-level_db).clamp(-6.0, 12.0) * quality.soft_cm_per_db;
+            gp[LOWER_END_X] += open;
+            gp[UPPER_END_X] += open;
+        }
         let samples = if j == 0 { 0 } else { FRAME_SAMPLES as i32 };
         frames.push(Frame::new(&tract, &gp[..num_glottis], samples));
     }
@@ -342,7 +427,7 @@ pub fn synthesize(
             let mut glottis = voice.glottis();
             for chunk in &plan.chunks {
                 let t = std::time::Instant::now();
-                let frames = chunk_frames(&mut vt, &mut *glottis, plan, chunk, &voice.score_options);
+                let frames = chunk_frames_with(&mut vt, &mut *glottis, plan, chunk, &voice.score_options, &voice.quality);
                 if tx.send((frames, t.elapsed())).is_err() {
                     break;
                 }

@@ -52,6 +52,7 @@ fn main() {
     let mut jaw: Option<f64> = None;
     let mut velum: Option<f64> = None;
     let mut gain: Option<f64> = None;
+    let (mut jitter, mut shimmer, mut soft): (Option<f64>, Option<f64>, Option<f64>) = (None, None, None);
     let mut effect = false;
     let mut character: Option<String> = None;
     let mut glottis: Vec<(String, String, f64)> = Vec::new();
@@ -70,6 +71,9 @@ fn main() {
             "--effect" => effect = true,
             "--character" => character = Some(args.next().unwrap_or_default()),
             "--gain" => gain = Some(num(args.next(), "--gain")),
+            "--jitter" => jitter = Some(num(args.next(), "--jitter")),
+            "--shimmer" => shimmer = Some(num(args.next(), "--shimmer")),
+            "--soft" => soft = Some(num(args.next(), "--soft")),
             "--list" => list = Some(PathBuf::from(args.next().unwrap_or_default())),
             "--dir" => dir = PathBuf::from(args.next().unwrap_or_default()),
             "--jobs" => jobs = (num(args.next(), "--jobs") as usize).max(1),
@@ -94,7 +98,7 @@ fn main() {
             }
             "-h" | "--help" => {
                 println!("say \"text\" -o out.wav [--rate X] [--pitch ST] [--threads N] [--speaker FILE] [--plan] [--effect] [--character ultron|plain] [--file F] [--opt key=value]");
-                println!("    experiments: [--length K] [--jaw F] [--velum VO] [--glottis shape.PARAM=value]");
+                println!("    experiments: [--length K] [--jaw F] [--velum VO] [--glottis shape.PARAM=value] [--jitter J] [--shimmer S] [--soft CM_PER_DB]");
                 println!("say --list sets.tsv --dir DIR [--jobs J] [...]");
                 return;
             }
@@ -123,6 +127,15 @@ fn main() {
     }
     if let Some(g) = gain {
         voice.gain = g;
+    }
+    if let Some(v) = jitter {
+        voice.quality.jitter = v;
+    }
+    if let Some(v) = shimmer {
+        voice.quality.shimmer = v;
+    }
+    if let Some(v) = soft {
+        voice.quality.soft_cm_per_db = v;
     }
     for (shape, param, v) in &glottis {
         voice.set_glottis_shape_param(shape, param, *v).unwrap_or_else(|e| die(e));

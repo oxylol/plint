@@ -270,11 +270,15 @@ fn ultron_is_the_fitted_speaker_with_a_longer_throat_and_his_voice_quality() {
     }
 
     // The voice quality: the folds further apart than modal, and what is not his is untouched.
-    for p in ["XB", "XT", "CA", "DP"] {
+    for p in ["XB", "XT", "CA"] {
         let (a, b) = (plain.glottis_shape_param("modal", p).unwrap(), ultron.glottis_shape_param("modal", p).unwrap());
         assert!(b > a, "{p}: {b} against {a}");
     }
     assert_eq!(plain.glottis_shape_param("voiceless-fricative", "XT"), ultron.glottis_shape_param("voiceless-fricative", "XT"));
+    // No two periods alike, and the same text still gives the same samples.
+    assert!(ultron.quality.jitter > 0.0 && plain.quality == voice::render::Quality::none());
+    let (a, b) = (ultron.render("No.", &opts(2)).unwrap(), ultron.render("No.", &opts(3)).unwrap());
+    assert_eq!(a.samples, b.samples);
     let mut v = Voice::load_as(&path, &Character::plain()).unwrap();
     assert!(v.set_glottis_shape_param("modal", "CA", 9.0).is_err());
     assert!(v.set_glottis_shape_param("modal", "ZZ", 0.0).is_err());
