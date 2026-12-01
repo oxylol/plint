@@ -141,7 +141,101 @@ pub struct ScoreOptions {
     /// Aspirated stops release at the end of their segment and aspirate into the next (Klatt's
     /// timing) instead of releasing a VOT before it (VTL's).
     pub aspiration_in_vowel: bool,
+    /// Voiced stops B D G JH: the glottis of their closure is the shape [`VOICED_CLOSURE`]
+    /// (made here from VTL's "voiced-plosive") instead of "voiced-plosive" itself, whose chink
+    /// of 0.1 cm² lets the mouth fill to the lung pressure within 5 ms of the closure, so the
+    /// folds stop and the closure is silent. Without the chink only the pulses fill the mouth
+    /// and the walls take them up: the voice goes on through the closure (a voice bar).
+    pub voice_bar: bool,
+    /// The chink (CA, cm²) of that shape. Below 0 is a virtual target, as VTL's "stop" shape
+    /// has one: the chink is shut sooner and stays shut longer after the gesture.
+    pub voice_bar_ca: f64,
+    /// The folds' rest displacement at the vocal processes (XB, and XT as much above it as in
+    /// "voiced-plosive"), cm; NaN keeps VTL's 0.0102.
+    pub voice_bar_xb: f64,
+    /// The gesture starts this long before the closure after a voiced sound (the glottal
+    /// parameters move slowly: half way after about 50 ms) ...
+    pub voice_bar_lead_s: f64,
+    /// ... and ends this long after the release.
+    pub voice_bar_hold_s: f64,
+    /// A vowel after a pause starts with the folds together (the glottal shape "stop" until
+    /// `vowel_attack_release_s` before the vowel, the lung pressure up `vowel_attack_pressure_s`
+    /// before it): a hard attack, as English has it at the start of a phrase. Without it the
+    /// vowel fades in on a breath while the pressure rises ("A dog" was heard "The dog").
+    pub vowel_attack: bool,
+    pub vowel_attack_release_s: f64,
+    pub vowel_attack_pressure_s: f64,
+    /// R's en-ER on the vowel tier ends this long before the end of the R (the next vowel's
+    /// gesture starts there).
+    pub r_vowel_lead_s: f64,
+    /// L after another tongue tip consonant (D, T, N, S, Z ...: "said lip", "slip") puts en-UH
+    /// on the vowel tier up to `l_vowel_end_s` after the start of the L. Two gestures of one
+    /// tier cannot overlap, so the L's own gesture starts only when the consonant before it
+    /// lets go, and its drawn-back tongue body (F2 near 1000 Hz) came 60 ms late: F2 stayed
+    /// above 1300 Hz. The back vowel under the consonant before brings the body there in time.
+    pub l_vowel: bool,
+    pub l_vowel_end_s: f64,
+    /// An approximant on the tongue tip tier (L, R) after another consonant of that tier ends
+    /// its gesture this long before its segment's end, not `approx_lead_s`: its gesture cannot
+    /// start before the other's ends, so with the usual early end only 50 ms of it are left
+    /// ("said lip": the L's shape was never reached). Negative: `approx_lead_s` as everywhere.
+    pub approx_lead_after_tip_s: f64,
+    /// R after a vowel and not before one (the coda: "car", "dark", "short") starts this much
+    /// earlier still, its gesture and its en-ER on the vowel tier (the vowel before it gives
+    /// way that much sooner, but keeps at least half of its length): American English colours
+    /// the vowel before a coda /ɹ/ from its middle on, and with the onset's timing F3 was only
+    /// down to 1850-2000 Hz when the R ended.
+    pub r_coda_extra_s: f64,
+    /// ... and its gesture ends this long before its segment's end, not `approx_lead_s` (which
+    /// lets an onset's vowel start in time; in a coda nothing waits for it, and in "dark" the
+    /// R's gesture ended as its segment began). Negative: `approx_lead_s`.
+    pub r_coda_lead_s: f64,
+    /// The strength of the breath noise at the glottis (AS, dB) while an aspirated stop's
+    /// glottis is open: the shape [`ASPIRATED`], made here from VTL's "voiceless-plosive". 0 dB
+    /// is the model's maximum, "aspiration for voiceless plosives" in VTL's own words, but
+    /// every glottal shape of JD3 has -10: German /p t k/. Against the clone's "pot", Tract's
+    /// aspiration was 25 dB too weak above 2 kHz. NaN: "voiceless-plosive" as it is.
+    pub aspiration_db: f64,
+    /// The same for /h/ (the shape [`ASPIRATE`] from VTL's "h"). NaN: "h" as it is.
+    pub h_db: f64,
+    /// T and D let go through the alveolar fricative's shape: a fricative gesture this long
+    /// right after the closing gesture. VTL's noise source at the teeth is a plosive's (below
+    /// 1.5 kHz) or a fricative's (to 5 kHz) by how far the tongue's sides are raised (TS3: 0 in
+    /// the closure's shape, 1 in the fricative's), so the burst of its /t/ is dull: nothing
+    /// above 2 kHz at the release, where an English /t/ has most of its burst ("tip" was heard
+    /// "beep"). 0 is off. Before a vowel, an approximant or a pause only, and not for the flap
+    /// or the affricates.
+    pub t_burst_s: f64,
+    /// It starts this long before the release (the tongue lags its gestures), not before the
+    /// closing gesture has ended.
+    pub t_burst_before_s: f64,
+    /// ... for T_h, T and D each (0 or 1).
+    pub t_burst_for: [f64; 3],
+    /// The onset /l/ is JD3's own lateral (German: the tongue body forward, F2 1450-1900 Hz)
+    /// instead of the fitted clear one (F2 1000 Hz in every context).
+    pub l_jd3: bool,
+    /// A breath group that ends in a fricative: the lung pressure falls this long before its
+    /// end, not `final_fall_s` (a fricative's noise goes with the third power of the flow, so
+    /// under a falling pressure a short final /z/ or /s/, a plural, was hardly there).
+    /// Negative: `final_fall_s`.
+    pub final_fall_fric_s: f64,
+    /// A fricative before a pause is held this much longer than its segment (its gesture, its
+    /// glottis and the lung pressure), into the pause: the plural /z/ after a nasal or a stop
+    /// of the same articulator has 60 ms, and its gesture cannot start before the other's ends,
+    /// so the constriction was there for 30 ms under a falling pressure ("lemons": "lemon").
+    pub final_fric_hold_s: f64,
+    /// A voiced fricative before a pause opens its glottis as a voiceless one from this share
+    /// of its segment on (English devoices a final /z/); 1 or more: voiced to the end.
+    pub final_fric_devoice_at: f64,
 }
+
+/// The glottal shape of an aspirated stop (see [`ScoreOptions::aspiration_db`]).
+pub const ASPIRATED: &str = "aspirated-plosive";
+/// The glottal shape of /h/ (see [`ScoreOptions::h_db`]).
+pub const ASPIRATE: &str = "aspirate";
+
+/// The glottal shape of a voiced stop's closure (see [`ScoreOptions::voice_bar`]).
+pub const VOICED_CLOSURE: &str = "voiced-closure";
 
 impl Default for ScoreOptions {
     fn default() -> Self {
@@ -173,6 +267,29 @@ impl Default for ScoreOptions {
             r_vowel: true,
             dark_l_vowel: false,
             aspiration_in_vowel: false,
+            voice_bar: false,
+            voice_bar_ca: -0.25,
+            voice_bar_xb: f64::NAN,
+            voice_bar_lead_s: 0.040,
+            voice_bar_hold_s: 0.0,
+            vowel_attack: false,
+            vowel_attack_release_s: 0.060,
+            vowel_attack_pressure_s: 0.050,
+            r_vowel_lead_s: 0.020,
+            l_vowel: false,
+            l_vowel_end_s: 0.0,
+            approx_lead_after_tip_s: -1.0,
+            r_coda_extra_s: 0.0,
+            r_coda_lead_s: -1.0,
+            aspiration_db: f64::NAN,
+            h_db: f64::NAN,
+            t_burst_s: 0.0,
+            t_burst_before_s: 0.030,
+            t_burst_for: [1.0, 1.0, 1.0],
+            l_jd3: false,
+            final_fall_fric_s: -1.0,
+            final_fric_hold_s: 0.0,
+            final_fric_devoice_at: 1.0,
         }
     }
 }
@@ -221,6 +338,29 @@ impl ScoreOptions {
             "r_vowel" => self.r_vowel = one()? != 0.0,
             "dark_l_vowel" => self.dark_l_vowel = one()? != 0.0,
             "aspiration_in_vowel" => self.aspiration_in_vowel = one()? != 0.0,
+            "voice_bar" => self.voice_bar = one()? != 0.0,
+            "voice_bar_ca" => self.voice_bar_ca = one()?,
+            "voice_bar_xb" => self.voice_bar_xb = one()?,
+            "voice_bar_lead_s" => self.voice_bar_lead_s = one()?,
+            "voice_bar_hold_s" => self.voice_bar_hold_s = one()?,
+            "vowel_attack" => self.vowel_attack = one()? != 0.0,
+            "vowel_attack_release_s" => self.vowel_attack_release_s = one()?,
+            "vowel_attack_pressure_s" => self.vowel_attack_pressure_s = one()?,
+            "r_vowel_lead_s" => self.r_vowel_lead_s = one()?,
+            "l_vowel" => self.l_vowel = one()? != 0.0,
+            "l_vowel_end_s" => self.l_vowel_end_s = one()?,
+            "approx_lead_after_tip_s" => self.approx_lead_after_tip_s = one()?,
+            "r_coda_extra_s" => self.r_coda_extra_s = one()?,
+            "r_coda_lead_s" => self.r_coda_lead_s = one()?,
+            "aspiration_db" => self.aspiration_db = one()?,
+            "h_db" => self.h_db = one()?,
+            "t_burst_s" => self.t_burst_s = one()?,
+            "t_burst_before_s" => self.t_burst_before_s = one()?,
+            "t_burst_for" => self.t_burst_for = three()?,
+            "l_jd3" => self.l_jd3 = one()? != 0.0,
+            "final_fall_fric_s" => self.final_fall_fric_s = one()?,
+            "final_fric_hold_s" => self.final_fric_hold_s = one()?,
+            "final_fric_devoice_at" => self.final_fric_devoice_at = one()?,
             _ => return Err(format!("no score setting {key}")),
         }
         Ok(())
@@ -308,6 +448,16 @@ impl Seg {
     }
     fn is_lateral(&self) -> bool {
         matches!(self.sym, Sym::L | Sym::LX | Sym::EL)
+    }
+    /// A consonant whose gesture is on the tongue tip tier.
+    fn on_tongue_tip(&self) -> bool {
+        match self.class {
+            Class::Stop { tier, .. } | Class::Fricative { tier, .. } | Class::Nasal { tier, .. } | Class::Approximant { tier, .. } => {
+                tier == TongueTipGesture
+            }
+            Class::Flap => true,
+            _ => false,
+        }
     }
 }
 
@@ -432,7 +582,10 @@ fn segments(phones: &[ScorePhone], opts: &ScoreOptions) -> Vec<Seg> {
                     M => Class::Nasal { tier: LipGesture, closure: "ll-labial-closure" },
                     N | EN => Class::Nasal { tier: TongueTipGesture, closure: alv },
                     NG => Class::Nasal { tier: TongueBodyGesture, closure: "tb-velar-closure" },
-                    L => Class::Approximant { tier: TongueTipGesture, shape: "tt-alveolar-lateral-clear" },
+                    L => Class::Approximant {
+                        tier: TongueTipGesture,
+                        shape: if opts.l_jd3 { "tt-alveolar-lateral" } else { "tt-alveolar-lateral-clear" },
+                    },
                     LX | EL => Class::Approximant { tier: TongueTipGesture, shape: "tt-alveolar-lateral-dark" },
                     R => Class::Approximant {
                         tier: if opts.r_on_body { TongueBodyGesture } else { TongueTipGesture },
@@ -451,6 +604,19 @@ fn segments(phones: &[ScorePhone], opts: &ScoreOptions) -> Vec<Seg> {
     segs
 }
 
+/// Segment i is an R in a coda: right after a vowel, and not before one.
+fn coda_r(segs: &[Seg], i: usize) -> bool {
+    let Some(s) = segs.get(i) else {
+        return false;
+    };
+    s.sym == Sym::R
+        && matches!(s.class, Class::Approximant { .. })
+        && i > 0
+        && !s.after_pause
+        && matches!(segs[i - 1].class, Class::Vowel(_) | Class::Diphthong(..))
+        && !(!s.before_pause && segs.get(i + 1).is_some_and(|n| n.is_vowel_like()))
+}
+
 /// Phones i < j follow each other without a pause between.
 fn contiguous(phones: &[ScorePhone], i: usize, j: usize) -> bool {
     (i..j).all(|k| phones[k + 1].begin_s - phones[k].end_s < 0.001)
@@ -458,6 +624,51 @@ fn contiguous(phones: &[ScorePhone], i: usize, j: usize) -> bool {
 
 fn gesture(duration_s: f64, d_val: f64, s_val: &str, tau_s: f64) -> Gesture {
     Gesture { duration_s, d_val, slope: 0.0, s_val: s_val.to_string(), tau_s, neutral: false }
+}
+
+/// Makes the glottal shape [`VOICED_CLOSURE`] in the score's glottis model (a copy, the
+/// render's own): VTL's "voiced-plosive" with the chink and the rest displacement of the
+/// options. False when the model has no such shape or parameters (not the geometric glottis).
+fn make_voiced_closure_shape(score: &mut GesturalScore, opts: &ScoreOptions) -> bool {
+    let base = score.glottis.base_mut();
+    let index = |name: &str| base.control_param.iter().position(|p| p.name == name);
+    let (Some(ca), Some(xb), Some(xt)) = (index("CA"), index("XB"), index("XT")) else {
+        return false;
+    };
+    let Some(mut shape) = base.get_shape("voiced-plosive").cloned() else {
+        return false;
+    };
+    shape.name = VOICED_CLOSURE.to_string();
+    shape.control_param[ca] = opts.voice_bar_ca.clamp(base.control_param[ca].min, base.control_param[ca].max);
+    if opts.voice_bar_xb.is_finite() {
+        let above = shape.control_param[xt] - shape.control_param[xb];
+        shape.control_param[xb] = opts.voice_bar_xb.clamp(base.control_param[xb].min, base.control_param[xb].max);
+        shape.control_param[xt] = (opts.voice_bar_xb + above).clamp(base.control_param[xt].min, base.control_param[xt].max);
+    }
+    match base.get_shape_mut(VOICED_CLOSURE) {
+        Some(old) => *old = shape,
+        None => base.shape.push(shape),
+    }
+    true
+}
+
+/// Makes a glottal shape `name` in the score's glottis model: the shape `from` with the breath
+/// noise `as_db`. False when the model has no such shape or parameter.
+fn make_noisy_shape(score: &mut GesturalScore, name: &str, from: &str, as_db: f64) -> bool {
+    let base = score.glottis.base_mut();
+    let Some(k) = base.control_param.iter().position(|p| p.name == "AS") else {
+        return false;
+    };
+    let Some(mut shape) = base.get_shape(from).cloned() else {
+        return false;
+    };
+    shape.name = name.to_string();
+    shape.control_param[k] = as_db.clamp(base.control_param[k].min, base.control_param[k].max);
+    match base.get_shape_mut(name) {
+        Some(old) => *old = shape,
+        None => base.shape.push(shape),
+    }
+    true
 }
 
 /// Puts a gesture from begin_s to end_s (begin clamped at 0) into a tier.
@@ -487,6 +698,15 @@ pub fn build(score: &mut GesturalScore, phones: &[ScorePhone], duration_s: f64, 
         return;
     }
     let segs = segments(phones, opts);
+    let mut opts = opts.clone();
+    opts.voice_bar = opts.voice_bar && make_voiced_closure_shape(score, &opts);
+    if !(opts.aspiration_db.is_finite() && make_noisy_shape(score, ASPIRATED, "voiceless-plosive", opts.aspiration_db)) {
+        opts.aspiration_db = f64::NAN;
+    }
+    if !(opts.h_db.is_finite() && make_noisy_shape(score, ASPIRATE, "h", opts.h_db)) {
+        opts.h_db = f64::NAN;
+    }
+    let opts = &opts;
     pressure(score, &segs, duration_s, opts);
     score.gestures[GlottalShapeGesture as usize].append_gesture(&gesture(duration_s, 0.0, "modal", TAU));
     vowels(score, &segs, duration_s, opts);
@@ -505,11 +725,20 @@ fn pressure(score: &mut GesturalScore, segs: &[Seg], duration_s: f64, opts: &Sco
         }
         let first = &segs[i];
         let last = &segs[j];
-        let rise_s = (first.begin - if first.is_plosive() { 0.050 } else { 0.020 }).max(MIN_DUR_S);
+        let lead_s = if first.is_plosive() {
+            0.050
+        } else if opts.vowel_attack && first.is_vowel_like() {
+            opts.vowel_attack_pressure_s
+        } else {
+            0.020
+        };
+        let rise_s = (first.begin - lead_s).max(MIN_DUR_S);
         let fall_s = last.end
             - match last.class {
                 Class::Stop { place: 1, release: Release::Aspirated | Release::Plain, .. } => 0.070_f64.min(opts.final_fall_s),
                 Class::Stop { place: 0 | 2, release: Release::Aspirated | Release::Plain, .. } => 0.090_f64.min(opts.final_fall_s),
+                Class::Fricative { .. } if opts.final_fall_fric_s >= 0.0 => opts.final_fall_fric_s - opts.final_fric_hold_s,
+                Class::Fricative { .. } => opts.final_fall_s - opts.final_fric_hold_s,
                 _ => opts.final_fall_s,
             };
         let now = tier.get_duration_s();
@@ -537,8 +766,12 @@ fn vowels(score: &mut GesturalScore, segs: &[Seg], duration_s: f64, opts: &Score
             tier.append_gesture(&gesture(d, 0.0, name, TAU));
         }
     };
-    for s in segs {
-        let end = s.end - opts.vowel_lead_s;
+    for (i, s) in segs.iter().enumerate() {
+        let mut end = s.end - opts.vowel_lead_s;
+        if coda_r(segs, i + 1) && !s.sung {
+            end = (end - opts.r_coda_extra_s).max(s.begin + 0.5 * s.dur());
+        }
+        let after_tip = i > 0 && !s.after_pause && segs[i - 1].on_tongue_tip();
         match s.class {
             Class::Vowel(v) => append(tier, end, v),
             Class::Diphthong(a, b) => {
@@ -557,7 +790,12 @@ fn vowels(score: &mut GesturalScore, segs: &[Seg], duration_s: f64, opts: &Score
             _ if s.syllabic => append(tier, end, "en-AX"),
             // /ɹ/ also on the vowel tier (en-ER), so the tract stays r-coloured between the
             // overlapping consonants and the next vowel, as VTL's German "6" does.
-            Class::Approximant { .. } if s.sym == Sym::R && opts.r_vowel => append(tier, end, "en-ER"),
+            Class::Approximant { .. } if s.sym == Sym::R && opts.r_vowel => {
+                append(tier, s.end - opts.r_vowel_lead_s, "en-ER")
+            }
+            Class::Approximant { .. } if s.sym == Sym::L && opts.l_vowel && after_tip => {
+                append(tier, s.begin + opts.l_vowel_end_s, "en-UH")
+            }
             // Dark /l/ in a coda: a back vowel (en-UH) on the vowel tier, the same way.
             Class::Approximant { .. } if s.sym == Sym::LX && opts.dark_l_vowel => append(tier, end, "en-UH"),
             _ => {}
@@ -590,7 +828,8 @@ fn continuants(score: &mut GesturalScore, segs: &[Seg], opts: &ScoreOptions) {
                 // segment's start and end.
                 const DELTA_S: f64 = 0.057;
                 let mut oral_begin = s.begin - DELTA_S - if voiced { 0.020 } else { 0.015 };
-                let oral_end = s.end - DELTA_S + 0.010;
+                let hold = if s.before_pause { opts.final_fric_hold_s } else { 0.0 };
+                let oral_end = s.end - DELTA_S + 0.010 + hold;
                 oral_begin = oral_begin.min(oral_end - opts.fric_min_s);
                 let mut glottal_begin = s.begin - DELTA_S;
                 if let Some(t) = pause_onset(s, i, opts) {
@@ -599,30 +838,57 @@ fn continuants(score: &mut GesturalScore, segs: &[Seg], opts: &ScoreOptions) {
                     glottal_begin = glottal_begin.min(t - 0.020);
                 }
                 put(score, tier, shape, oral_begin, oral_end);
-                let mut glottal_end = s.end - DELTA_S;
+                let mut glottal_end = s.end - DELTA_S + hold;
                 if !voiced && next.is_some_and(|n| n.is_voiceless_stop()) {
                     glottal_end += 0.030;
                 }
                 if !voiced && s.before_pause {
-                    glottal_end = s.end + opts.final_fricative_open_s;
+                    glottal_end = s.end + opts.final_fricative_open_s + hold;
                 }
                 let name = if voiced { "voiced-fricative" } else { "voiceless-fricative" };
-                put(score, GlottalShapeGesture, name, glottal_begin, glottal_end);
+                if voiced && s.before_pause && opts.final_fric_devoice_at < 1.0 {
+                    // Voiced first, then the glottis of a voiceless one to past the end.
+                    let m = s.begin + opts.final_fric_devoice_at.max(0.0) * s.dur() - DELTA_S;
+                    put(score, GlottalShapeGesture, name, glottal_begin, m);
+                    put(score, GlottalShapeGesture, "voiceless-fricative", m.max(glottal_begin), s.end + opts.final_fricative_open_s + hold);
+                } else {
+                    put(score, GlottalShapeGesture, name, glottal_begin, glottal_end);
+                }
             }
             Class::Aspirate | Class::GlottalStop => {
-                let name = if s.class == Class::Aspirate { "h" } else { "stop" };
+                let name = match s.class {
+                    Class::Aspirate if opts.h_db.is_finite() => ASPIRATE,
+                    Class::Aspirate => "h",
+                    _ => "stop",
+                };
                 let mut b = s.begin - 0.060;
                 if let Some(t) = pause_onset(s, i, opts) {
                     b = b.min(t - 0.020);
                 }
                 put(score, GlottalShapeGesture, name, b, s.end - 0.060);
             }
+            Class::Vowel(_) | Class::Diphthong(..) if opts.vowel_attack && s.after_pause && !s.sung => {
+                // The folds are together from the pause on and part for the vowel.
+                let b = if i == 0 { 0.0 } else { s.begin - opts.pause_onset_s.max(0.080) - 0.020 };
+                put(score, GlottalShapeGesture, "stop", b, s.begin - opts.vowel_attack_release_s);
+            }
             Class::Approximant { tier, shape } => {
                 let mut b = s.begin - opts.approx_lead_s - opts.approx_extra_s;
+                if coda_r(segs, i) && !segs[i - 1].sung {
+                    b = (b - opts.r_coda_extra_s).max(segs[i - 1].begin + 0.5 * segs[i - 1].dur() - opts.approx_lead_s - opts.approx_extra_s);
+                }
                 if let Some(t) = pause_onset(s, i, opts) {
                     b = b.min(t - 0.020);
                 }
-                let e = s.end - opts.approx_lead_s;
+                let after_tip = tier == TongueTipGesture && i > 0 && !s.after_pause && segs[i - 1].on_tongue_tip();
+                let lead = if after_tip && opts.approx_lead_after_tip_s >= 0.0 {
+                    opts.approx_lead_after_tip_s
+                } else if opts.r_coda_lead_s >= 0.0 && coda_r(segs, i) {
+                    opts.r_coda_lead_s
+                } else {
+                    opts.approx_lead_s
+                };
+                let e = s.end - lead;
                 let b = b.max(0.0);
                 if e - b >= MIN_DUR_S {
                     let mut g = gesture(e - b, 0.0, shape, opts.approx_tau_s);
@@ -688,15 +954,27 @@ fn closures(score: &mut GesturalScore, segs: &[Seg], opts: &ScoreOptions) {
                     // VTL: the first segment's closure and glottal gesture start at t = 0.
                     closure_begin = t.max(0.0);
                 }
-                let glottal_begin = closure_begin - 0.010;
+                let voice_bar = release == Release::Voiced && opts.voice_bar;
+                let mut glottal_begin = closure_begin - 0.010;
+                if voice_bar {
+                    // After a voiced sound the chink shuts while that sound is still on; after a
+                    // voiceless one its own glottal gesture comes first.
+                    let after_voiced = prev.is_some_and(|p| {
+                        !(p.is_fricative() && !p.is_voiced_fricative()) && !p.is_voiceless_stop() && p.class != Class::GlottalStop
+                    });
+                    if after_voiced {
+                        glottal_begin = closure_begin - opts.voice_bar_lead_s;
+                    }
+                }
                 let mut glottal_end = match release {
                     // VTL: the glottis closes from 40 ms before the end (the VOT less 40 ms after
                     // the release).
                     Release::Aspirated if aspiration_after => closure_end + vot - 0.040,
+                    Release::Voiced if voice_bar => closure_end + opts.voice_bar_hold_s,
                     Release::Aspirated | Release::Voiced => s.end - 0.040,
                     Release::Plain => closure_end + opts.unaspirated_glottal_s,
                 };
-                if next.is_some_and(|n| n.is_voiced_fricative()) {
+                if next.is_some_and(|n| n.is_voiced_fricative()) && !voice_bar {
                     glottal_end -= 0.020;
                 }
                 // Homorganic nasal or lateral release: at the end of the stop (VTL).
@@ -706,8 +984,8 @@ fn closures(score: &mut GesturalScore, segs: &[Seg], opts: &ScoreOptions) {
                 });
                 if homorganic {
                     closure_end = s.end;
-                    glottal_end = s.end - 0.080;
-                } else if place != 1 && next.is_some_and(|n| n.is_lateral()) {
+                    glottal_end = if voice_bar { s.end + opts.voice_bar_hold_s } else { s.end - 0.080 };
+                } else if place != 1 && next.is_some_and(|n| n.is_lateral()) && !voice_bar {
                     glottal_end = s.end - 0.055;
                 }
                 let connect = prev_oral == Some(closure);
@@ -720,13 +998,16 @@ fn closures(score: &mut GesturalScore, segs: &[Seg], opts: &ScoreOptions) {
                 if glottal_end - glottal_begin < MIN_DUR_S {
                     glottal_end = glottal_begin + MIN_DUR_S;
                 }
-                let name = if release == Release::Voiced { "voiced-plosive" } else { "voiceless-plosive" };
+                let name = match release {
+                    Release::Voiced if voice_bar => VOICED_CLOSURE,
+                    Release::Voiced => "voiced-plosive",
+                    Release::Aspirated if opts.aspiration_db.is_finite() => ASPIRATED,
+                    _ => "voiceless-plosive",
+                };
                 let fric_part = next.filter(|n| s.affricate_stop && n.affricate_fric);
-                if let (Some(f), Class::Fricative { tier: ft, shape, voiced }) = (fric_part, fric_part.map(|f| f.class).unwrap_or(Class::Flap)) {
-                    // The fricative right after the release: from the end of the closing gesture
-                    // to shortly before the affricate's end, at least 40 ms.
-                    // The closing gesture just put: the last of its name that starts before the
-                    // closure (it may end before the closure starts, as the tongue lags).
+                // The closing gesture just put: the last of its name that starts before the
+                // closure (it may end before the closure starts, as the tongue lags).
+                let closing_end = {
                     let seq = &score.gestures[tier as usize];
                     let mut closing_end = closure_end - 0.040;
                     let mut t = 0.0;
@@ -737,11 +1018,27 @@ fn closures(score: &mut GesturalScore, segs: &[Seg], opts: &ScoreOptions) {
                         }
                         t += g.duration_s;
                     }
+                    closing_end
+                };
+                let burst_for = opts.t_burst_for[match release {
+                    Release::Aspirated => 0,
+                    Release::Plain => 1,
+                    Release::Voiced => 2,
+                }];
+                if place == 1 && opts.t_burst_s > 0.0 && burst_for != 0.0 && !s.affricate_stop && !homorganic && (next_vowel || next.is_none()) {
+                    let shape = if closure == POSTALVEOLAR_CLOSURE { POSTALVEOLAR_FRICATIVE } else { "tt-alveolar-fricative" };
+                    let b = closing_end.max(closure_end - opts.t_burst_before_s);
+                    put(score, tier, shape, b, b + opts.t_burst_s);
+                }
+                if let (Some(f), Class::Fricative { tier: ft, shape, voiced }) = (fric_part, fric_part.map(|f| f.class).unwrap_or(Class::Flap)) {
+                    // The fricative right after the release: from the end of the closing gesture
+                    // to shortly before the affricate's end, at least 40 ms.
                     let fric_end = (f.end - opts.affricate_fric_lead_s).max(closing_end + 0.040);
                     put(score, ft, shape, closing_end, fric_end);
                     if voiced {
-                        put(score, GlottalShapeGesture, name, glottal_begin, s.end - 0.040);
-                        put(score, GlottalShapeGesture, "voiced-fricative", s.end - 0.040, f.end - 0.040);
+                        let e = if voice_bar { glottal_end } else { s.end - 0.040 };
+                        put(score, GlottalShapeGesture, name, glottal_begin, e);
+                        put(score, GlottalShapeGesture, "voiced-fricative", e, f.end - 0.040);
                     } else {
                         let mut e = f.end - opts.affricate_fric_lead_s;
                         if f.before_pause {

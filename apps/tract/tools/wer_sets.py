@@ -85,13 +85,20 @@ def main(argv):
         print(__doc__); return
     d, sets = argv[0], argv[1:]
     asr_tsv = os.path.join(d, 'asr.tsv' if model == 'small.en' else f'asr-{model}.tsv')
-    heard = {}
+    heard, kept = {}, {}
     if os.path.exists(asr_tsv):
         for line in open(asr_tsv, encoding='utf-8'):
             c = line.rstrip('\n').split('\t')
+            if len(c) < 2: continue
             wav = os.path.join(d, c[1] + '.wav')
             if rescore or (os.path.exists(wav) and os.path.getmtime(wav) <= os.path.getmtime(asr_tsv)):
                 heard[c[1]] = (c[3] if len(c) > 3 else '', c[4] if len(c) > 4 else '')
+                kept[c[1]] = line
+        if not rescore:
+            # Only what is still true stays in the file: each new line is added to it as it is
+            # heard, so a run that is stopped goes on from there.
+            with open(asr_tsv, 'w', encoding='utf-8') as f:
+                f.writelines(kept.values())
     m = None
     rows, summary = [], []
     for s in sets:
@@ -113,6 +120,8 @@ def main(argv):
                 segs, _ = m.transcribe(load16k(os.path.join(d, key + '.wav')), language='en', beam_size=5,
                                        condition_on_previous_text=False)
                 hyp = ' '.join(x.text.strip() for x in segs)
+                with open(asr_tsv, 'a', encoding='utf-8') as f:
+                    f.write('\t'.join([name, key, '', text, hyp]) + '\n')
             r, h = words(text), words(hyp)
             e, bad = align(r, h)
             errs += e; refs += len(r); per.append(e / max(1, len(r)))
@@ -131,16 +140,12 @@ def main(argv):
         if carrier_n:
             line += f', target words heard {carrier_ok}/{carrier_n}'
         summary.append(line)
-        if len(groups) > 1:
+        if 1 < len(groups) < carrier_n:
             summary.append('  by group: ' + ', '.join(f'{g or "-"} {a[0]}/{a[1]}' for g, a in groups.items()))
             summary.append('  targets missed: ' + ('; '.join(missed) if missed else 'none'))
         summary.append('  failed: ' + (', '.join(bad_words) if bad_words else 'none'))
     if not rescore:
-        old = {}
-        if os.path.exists(asr_tsv):
-            for line in open(asr_tsv, encoding='utf-8'):
-                c = line.rstrip('\n').split('\t')
-                if len(c) > 1: old[c[1]] = line
+        old = dict(kept)
         for r in rows:
             old[r[1]] = '\t'.join([r[0], r[1], f'{r[2]:.3f}', r[3], r[4]]) + '\n'
         with open(asr_tsv, 'w', encoding='utf-8') as f:
