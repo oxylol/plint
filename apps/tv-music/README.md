@@ -6,8 +6,9 @@ in Rust, driven by the stick's remote. It replaces the official Spotify TV app, 
 playlists & Liked Songs, Home & Made for you, and Search first; podcasts not now; the official app stays
 installed as a backup. The list it is built and checked against: `.scratch/spec-tv-spotify.md`.
 
-**Status:** the screens run on the stick with sample data. The Spotify side (Web API + librespot) is next
-and waits for the one-time sign-in.
+**Status (2026-12-02):** the screens run on the stick with sample data; the Spotify side (`spotify.rs`)
+and the media session (`android/java`) are written. The media session is checked on the stick with sample
+data; the Spotify side has not run yet: it waits for the one-time sign-in.
 
 ## How it is put together
 
@@ -16,7 +17,15 @@ and waits for the one-time sign-in.
   every screen uses (a vertical list of blocks: header, buttons, shelves of covers, song rows).
 - `src/backend.rs` requests out, events back; `src/sample.rs` is the sample backend (data and a pretend
   player). `src/images.rs` fetches and shrinks covers on two threads.
-- `android/AndroidManifest.xml` a NativeActivity app (`se.plint.music`), no Java yet.
+- `src/spotify.rs` the Spotify backend: the Web API (Filip's developer app) for library, albums,
+  artists, search, saving and the queue; librespot's session for playback (Connect device "Bedroom TV"),
+  Spotify's own playlists, the library's folders, and Home's Made for you / top mixes (the private Home
+  query, from Spotifast, MIT). `src/audio.rs` the sound: AAudio on the stick, a silent meter elsewhere.
+- `android/` the manifest and a little Java: `Main` (the NativeActivity), `PlaybackService` (a
+  media-playback foreground service with the media session, so it plays on behind YouTube and the remote's
+  play/pause key reaches it), `Native` (the calls to and from Rust, `src/android.rs`).
+- Test switches on the stick: files named `sample` (sample data) and `silent` (zeros) in
+  `/sdcard/Android/data/se.plint.music/files/`; sign-in files pushed there are taken in on start.
 - `tools/login` the one-time sign-in, run on Plint (below).
 
 Fonts: Figtree (OFL, `assets/OFL.txt`), then egui's own; on the stick Android's Roboto for Cyrillic.
