@@ -197,18 +197,22 @@ pub struct Options {
 }
 
 /// One lumped noise source.
+// The members in memory as they are written here (the C++ has the sample after the buffers):
+// every time step reads and writes the amplitudes and the sample of every source, and the
+// buffers only of the few that are on.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[repr(C)]
 pub struct NoiseSource {
     pub is_first_order: bool,
     pub cutoff_freq: f64,
     /// Amplitude for 1 kHz bandwidth of the noise shaping filter.
     pub target_amp_1khz: f64,
     pub current_amp_1khz: f64,
+    /// The current sample of the noise source.
+    pub sample: f64,
     /// Input and output sample buffers of the spectral shaping filter.
     pub input_buffer: [f64; TdsModel::NUM_NOISE_BUFFER_SAMPLES],
     pub output_buffer: [f64; TdsModel::NUM_NOISE_BUFFER_SAMPLES],
-    /// The current sample of the noise source.
-    pub sample: f64,
 }
 
 /// A supraglottal constriction.
@@ -246,18 +250,17 @@ pub struct BranchCurrent {
 }
 
 /// A short homogeneous tube section.
+// The members in memory as they are written here (the C++ has the noise sources after the
+// articulator): what every time step goes through first, the two noise sources with their
+// buffers last.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[repr(C)]
 pub struct TubeSection {
     pub pos: f64,
     pub area: f64,
     pub length: f64,
     pub volume: f64,
     pub articulator: Articulator,
-
-    /// Created in the center of the tube section.
-    pub monopole_source: NoiseSource,
-    /// Created at the entrance of the tube section.
-    pub dipole_source: NoiseSource,
 
     pub pressure: f64,
     pub pressure_rate: f64,
@@ -294,6 +297,11 @@ pub struct TubeSection {
     // Temporary values.
     pub d: f64,
     pub e: f64,
+
+    /// Created in the center of the tube section.
+    pub monopole_source: NoiseSource,
+    /// Created at the entrance of the tube section.
+    pub dipole_source: NoiseSource,
 }
 
 /// What proceed_time_step() returns (the C++ return value and its three reference arguments).
@@ -311,6 +319,23 @@ pub struct RadiatedFlow {
 
 const NUM_SECTIONS: usize = Tube::NUM_SECTIONS;
 const NUM_BRANCH_CURRENTS: usize = TdsModel::NUM_BRANCH_CURRENTS;
+
+// The same division (or root) for a short row of numbers at once, so that the compiler makes
+// them two or four at a time: the divider is what a time step waits for most, and it takes two
+// numbers in the time of one. Each quotient is the same as when it is computed alone.
+
+/// The numbers of a row.
+const ROW: usize = 8;
+type Row = [f64; ROW];
+
+#[inline(always)]
+fn row(f: impl Fn(usize) -> f64) -> Row {
+    let mut r = [0.0; ROW];
+    for (j, x) in r.iter_mut().enumerate() {
+        *x = f(j);
+    }
+    r
+}
 
 /// The network components of a tube section that prepare_time_step() makes from its geometry
 /// and walls alone, kept with what they were made from (Plint's own, not in the C++): half of
@@ -1090,6 +1115,11 @@ impl TdsModel {
         const THETA1: f64 = TdsModel::THETA1;
         const MIN_AREA_CM2: f64 = TdsModel::MIN_AREA_CM2;
 
+        // The sections with walls (all but the glottis) and the usual shape (all but the sinuses)
+        // whose components are not known: they are computed together after the loop.
+        let mut together = [0usize; NUM_SECTIONS];
+        let mut num_together = 0;
+
         // The values D and E and the components L, R, W, C of all tube sections.
         for i in 0..NUM_SECTIONS {
             let ts = &mut self.tube_section[i];
@@ -1125,9 +1155,15 @@ impl TdsModel {
                 continue;
             }
 
-            let circ = 2.0 * (ts.area * M_PI).sqrt();
-
             let is_sinus = (Tube::FIRST_SINUS_SECTION..=Tube::LAST_SINUS_SECTION).contains(&i);
+
+            if soft_walls && !is_sinus && (i != Tube::LOWER_GLOTTIS_SECTION) && (i != Tube::UPPER_GLOTTIS_SECTION) {
+                together[num_together] = i;
+                num_together += 1;
+                continue;
+            }
+
+            let circ = 2.0 * (ts.area * M_PI).sqrt();
 
             // The components of the dynamic tube sections. The Helmholtz resonators are special.
             if is_sinus {
@@ -1208,6 +1244,10 @@ impl TdsModel {
                 known.lw = lw;
             }
             known.alpha = ts.alpha;
+        }
+
+        if num_together > 0 {
+            self.calc_components_together(&together[..num_together]);
         }
 
         self.do_network_initialization = false;
@@ -1324,6 +1364,119 @@ impl TdsModel {
             let d = known.e;
             ts.e = d;
             ts.d = ts.pressure + time_step * THETA1 * ts.pressure_rate - d * (ts.beta - source_amp);
+        }
+    }
+
+    /// prepare_time_step()'s components of the given sections, which have soft walls and are no
+    /// sinuses: the same operations for each section as there, done operation by operation for
+    /// ROW sections at a time (see `row()`).
+    fn calc_components_together(&mut self, sections: &[usize]) {
+        const THETA: f64 = TdsModel::THETA;
+        const THETA1: f64 = TdsModel::THETA1;
+        const MIN_AREA_CM2: f64 = TdsModel::MIN_AREA_CM2;
+        const MIN_RADIUS_CM: f64 = 0.6; // corresponds to an area of 1.1 cm^2
+        let time_step = self.time_step;
+
+        for sections in sections.chunks(ROW) {
+            // The places of a last row that is not full hold a section of 1 cm (not used).
+            let mut area = [1.0; ROW];
+            let mut length = [1.0; ROW];
+            let mut volume = [1.0; ROW];
+            let mut mw = [1.0; ROW];
+            let mut bw = [1.0; ROW];
+            let mut kw = [1.0; ROW];
+            for (j, &i) in sections.iter().enumerate() {
+                let ts = &self.tube_section[i];
+                area[j] = ts.area;
+                length[j] = ts.length;
+                volume[j] = ts.volume;
+                mw[j] = ts.mw;
+                bw[j] = ts.bw;
+                kw[j] = ts.kw;
+            }
+
+            // let circ = 2.0 * (ts.area * M_PI).sqrt();
+            let circ = row(|j| 2.0 * (area[j] * M_PI).sqrt());
+
+            // Normal tube segments. Assume a circular cross-section (half-axes a and b):
+            // let mut a = (ts.area / M_PI).sqrt();
+            let radius = row(|j| (area[j] / M_PI).sqrt());
+
+            // If the radius becomes smaller than a threshold, make the cross-section elliptical
+            // with the threshold as the bigger half-axis: b = ts.area / (M_PI * a) with
+            // a = min_radius_cm (computed for every section, used for the narrow ones).
+            let narrow_b = row(|j| area[j] / (M_PI * MIN_RADIUS_CM));
+            let a = row(|j| if radius[j] < MIN_RADIUS_CM { MIN_RADIUS_CM } else { radius[j] });
+            let b = row(|j| if radius[j] < MIN_RADIUS_CM { narrow_b[j] } else { radius[j] });
+
+            let l = row(|j| (AMBIENT_DENSITY_CGS * 0.5 * length[j]) / area[j]);
+            let c = row(|j| volume[j] / (AMBIENT_DENSITY_CGS * SOUND_VELOCITY_CGS * SOUND_VELOCITY_CGS));
+            let r = row(|j| {
+                ((2.0 * AIR_VISCOSITY_CGS * length[j]) * (a[j] * a[j] + b[j] * b[j]))
+                    / (M_PI * a[j] * a[j] * a[j] * b[j] * b[j] * b[j])
+            });
+
+            // The area of the wall (a cylinder barrel).
+            let surface = row(|j| {
+                let surface = circ[j] * length[j];
+                if surface < MIN_AREA_CM2 {
+                    MIN_AREA_CM2
+                } else {
+                    surface
+                }
+            });
+
+            let rw = row(|j| bw[j] / surface[j]);
+            let lw = row(|j| mw[j] / surface[j]);
+            let cw = row(|j| surface[j] / kw[j]);
+
+            let lw_part = row(|j| lw[j] / (time_step * time_step * THETA * THETA));
+            let rw_part = row(|j| rw[j] / (time_step * THETA));
+            let beta_current = row(|j| lw_part[j] + rw_part[j]);
+
+            let lw_part = row(|j| lw[j] * (THETA1 / THETA + 1.0) / (time_step * THETA));
+            let beta_rate = row(|j| lw_part[j] + rw[j] * (THETA1 / THETA));
+
+            // ts.alpha = 1.0 / (beta_current + 1.0 / cw);
+            let cw_part = row(|j| 1.0 / cw[j]);
+            let alpha = row(|j| 1.0 / (beta_current[j] + cw_part[j]));
+
+            // E (of the loop at the end of prepare_time_step()).
+            let e = row(|j| time_step * THETA / (c[j] + alpha[j]));
+
+            for (j, &i) in sections.iter().enumerate() {
+                let ts = &mut self.tube_section[i];
+                ts.l = l[j];
+                ts.c = c[j];
+                ts.r = [r[j], r[j]];
+                ts.alpha = alpha[j];
+                ts.beta = ts.alpha
+                    * (ts.wall_current * beta_current[j]
+                        + ts.wall_current_rate * beta_rate[j]
+                        + ts.wall_current_rate2 * lw[j] * (THETA1 / THETA));
+
+                self.section_components[i] = SectionComponents {
+                    valid: true,
+                    area: ts.area,
+                    length: ts.length,
+                    volume: ts.volume,
+                    mw: ts.mw,
+                    bw: ts.bw,
+                    kw: ts.kw,
+                    time_step,
+                    soft_walls: true,
+                    l: l[j],
+                    c: c[j],
+                    r: r[j],
+                    alpha: alpha[j],
+                    has_wall: true,
+                    beta_current: beta_current[j],
+                    beta_rate: beta_rate[j],
+                    lw: lw[j],
+                    e_valid: true,
+                    e: e[j],
+                };
+            }
         }
     }
 
@@ -2010,31 +2163,70 @@ impl TdsModel {
         // The new currents and their derivatives.
         let noise_filter_coeff = (-2.0 * M_PI * TdsModel::NOISE_CUTOFF_FREQ * time_step).exp();
 
-        for (bc, &flow) in self.branch_current.iter_mut().zip(self.flow_vector.iter()) {
-            let old_current = bc.magnitude;
+        // The divisions of ROW currents, and below of ROW sections, at a time (see `row()`).
+        let step = time_step * THETA;
 
-            bc.magnitude = flow;
-            bc.magnitude_rate = (bc.magnitude - old_current) / (time_step * THETA) - (THETA1 / THETA) * bc.magnitude_rate;
-            bc.noise_magnitude = (1.0 - noise_filter_coeff) * bc.magnitude + noise_filter_coeff * bc.noise_magnitude;
+        for (currents, flows) in self.branch_current.chunks_mut(ROW).zip(self.flow_vector.chunks(ROW)) {
+            // (bc.magnitude - old_current) / (time_step * THETA) with bc.magnitude = flow
+            let mut difference = [0.0; ROW];
+            for ((d, bc), &flow) in difference.iter_mut().zip(currents.iter()).zip(flows) {
+                *d = flow - bc.magnitude;
+            }
+            let quotient = row(|j| difference[j] / step);
+
+            for ((bc, &flow), &q) in currents.iter_mut().zip(flows).zip(quotient.iter()) {
+                bc.magnitude = flow;
+                bc.magnitude_rate = q - (THETA1 / THETA) * bc.magnitude_rate;
+                bc.noise_magnitude = (1.0 - noise_filter_coeff) * bc.magnitude + noise_filter_coeff * bc.noise_magnitude;
+            }
         }
 
         // The new pressures and their derivatives.
-        for i in 0..NUM_SECTIONS {
-            let net_flow = self.get_current_in(i as i32) - self.get_current_out(i as i32);
-            let ts = &mut self.tube_section[i];
+        for first in (0..NUM_SECTIONS).step_by(ROW) {
+            let n = ROW.min(NUM_SECTIONS - first);
 
-            let old_pressure = ts.pressure;
-            ts.pressure = ts.d + ts.e * net_flow;
-            ts.pressure_rate = (ts.pressure - old_pressure) / (time_step * THETA) - ts.pressure_rate * (THETA1 / THETA);
+            // ts.pressure = ts.d + ts.e * net_flow;
+            // ts.pressure_rate = (ts.pressure - old_pressure) / (time_step * THETA) - ts.pressure_rate * (THETA1 / THETA);
+            let mut pressure = [0.0; ROW];
+            let mut difference = [0.0; ROW];
+            for j in 0..n {
+                let i = first + j;
+                let net_flow = self.get_current_in(i as i32) - self.get_current_out(i as i32);
+                let ts = &self.tube_section[i];
+                pressure[j] = ts.d + ts.e * net_flow;
+                difference[j] = pressure[j] - ts.pressure;
+            }
+            let quotient = row(|j| difference[j] / step);
 
             // The current "into the wall".
-            let old_current = ts.wall_current;
-            let old_current_rate = ts.wall_current_rate;
+            // ts.wall_current = ts.pressure_rate * ts.alpha + ts.beta;
+            // ts.wall_current_rate = (ts.wall_current - old_current) / (time_step * THETA) - old_current_rate * (THETA1 / THETA);
+            let sections = &mut self.tube_section[first..first + n];
+            let mut pressure_rate = [0.0; ROW];
+            let mut wall_current = [0.0; ROW];
+            for (j, ts) in sections.iter().enumerate() {
+                pressure_rate[j] = quotient[j] - ts.pressure_rate * (THETA1 / THETA);
+                wall_current[j] = pressure_rate[j] * ts.alpha + ts.beta;
+                difference[j] = wall_current[j] - ts.wall_current;
+            }
+            let quotient = row(|j| difference[j] / step);
 
-            ts.wall_current = ts.pressure_rate * ts.alpha + ts.beta;
-            ts.wall_current_rate = (ts.wall_current - old_current) / (time_step * THETA) - old_current_rate * (THETA1 / THETA);
-            ts.wall_current_rate2 =
-                (ts.wall_current_rate - old_current_rate) / (time_step * THETA) - ts.wall_current_rate2 * (THETA1 / THETA);
+            // ts.wall_current_rate2 =
+            //     (ts.wall_current_rate - old_current_rate) / (time_step * THETA) - ts.wall_current_rate2 * (THETA1 / THETA);
+            let mut wall_current_rate = [0.0; ROW];
+            for (j, ts) in sections.iter().enumerate() {
+                wall_current_rate[j] = quotient[j] - ts.wall_current_rate * (THETA1 / THETA);
+                difference[j] = wall_current_rate[j] - ts.wall_current_rate;
+            }
+            let quotient = row(|j| difference[j] / step);
+
+            for (j, ts) in sections.iter_mut().enumerate() {
+                ts.pressure = pressure[j];
+                ts.pressure_rate = pressure_rate[j];
+                ts.wall_current = wall_current[j];
+                ts.wall_current_rate = wall_current_rate[j];
+                ts.wall_current_rate2 = quotient[j] - ts.wall_current_rate2 * (THETA1 / THETA);
+            }
         }
     }
 
@@ -2283,6 +2475,9 @@ fn calc_noise_sample(s: &mut NoiseSource, amp_threshold: f64, position: i32, tim
     // plosives: when A_c is 15 mm^2, the target amplitude gets very high (as for fricatives),
     // but the rise towards it is delayed enough to prevent strong frication noise during the
     // implosion.
+    // A source that is off (amplitude 0: new, reset, or turned off below) has clear buffers.
+    let was_off = s.current_amp_1khz == 0.0;
+
     if s.target_amp_1khz > s.current_amp_1khz {
         // A first-order filter goes up to 63 % of the target value within the time constant.
         const TIME_CONSTANT_SAMPLES: f64 = 0.003 * SAMPLING_RATE as f64; // 3 ms
@@ -2300,8 +2495,14 @@ fn calc_noise_sample(s: &mut NoiseSource, amp_threshold: f64, position: i32, tim
     // Turn the source off, clear the sample buffers and return a sample value of zero.
     if s.current_amp_1khz < amp_threshold {
         s.current_amp_1khz = 0.0;
-        s.input_buffer = [0.0; TdsModel::NUM_NOISE_BUFFER_SAMPLES];
-        s.output_buffer = [0.0; TdsModel::NUM_NOISE_BUFFER_SAMPLES];
+        // C++: the buffers are cleared in every time step that the source is off (most sources,
+        // most of the time: 10 kB of zeros a sample).
+        if was_off {
+            debug_assert!(s.input_buffer.iter().chain(s.output_buffer.iter()).all(|&x| x.to_bits() == 0));
+        } else {
+            s.input_buffer = [0.0; TdsModel::NUM_NOISE_BUFFER_SAMPLES];
+            s.output_buffer = [0.0; TdsModel::NUM_NOISE_BUFFER_SAMPLES];
+        }
         s.sample = 0.0;
         return;
     }
