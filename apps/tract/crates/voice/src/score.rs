@@ -24,6 +24,15 @@
 //!   voiced-plosive (VTL's VOTs), and no final devoicing: a final voiced stop keeps the
 //!   voiced-plosive glottis. Homorganic nasal and lateral release as VTL. T and D are
 //!   postalveolar next to SH ZH CH JH and before R.
+//!   Not VTL's (LISTEN.md, the consonant round): **the voice bar**. B D G (JH) after anything
+//!   but a pause close with the glottal shape [`VOICED_CLOSURE`], the voice as it is without its
+//!   chink, from 40 ms before the closure to 70 ms before the release: with the chink (0.1 cm²
+//!   in VTL's "voiced-plosive" and in Ultron's voice) the mouth is at the lung pressure 5 ms
+//!   after the closure and the folds stop; without it the walls take the pulses up and the
+//!   voice goes on through the closure. Switches that are off, each for a fault that was
+//!   measured: a burst above 2 kHz for T and D (`t_burst_s`), no release before another stop
+//!   (`stop_overlap_s`), the aspirated stops' timing and breath (`aspiration_in_vowel`,
+//!   `aspirated_glottal_s`, `aspiration_db`).
 //! - **Affricates**: split as VTL does (the stop CH 33%, JH 40%), but the postalveolar fricative
 //!   follows the closing gesture at once and holds to 30 ms before the end (with VTL's fricative
 //!   timing nothing of it was left after a short English closure), one glottal opening for CH.
@@ -209,7 +218,7 @@ pub struct ScoreOptions {
     /// 1.5 kHz) or a fricative's (to 5 kHz) by how far the tongue's sides are raised (TS3: 0 in
     /// the closure's shape, 1 in the fricative's), so the burst of its /t/ is dull: nothing
     /// above 2 kHz at the release, where an English /t/ has most of its burst ("tip" was heard
-    /// "beep"). 0 is off. Before a vowel, an approximant or a pause only, and not for the flap
+    /// "beep"). 0 is off. Before a vowel, a pause or an approximant of the same word, and not for the flap
     /// or the affricates.
     pub t_burst_s: f64,
     /// It starts this long before the release (the tongue lags its gestures), not before the
@@ -284,7 +293,7 @@ impl Default for ScoreOptions {
             r_vowel: true,
             dark_l_vowel: false,
             aspiration_in_vowel: false,
-            voice_bar: false,
+            voice_bar: true,
             voice_bar_ca: -0.25,
             voice_bar_xb: f64::NAN,
             voice_bar_lead_s: 0.040,
@@ -445,6 +454,8 @@ struct Seg {
     begin: f64,
     end: f64,
     sung: bool,
+    /// Index of its word.
+    word: usize,
     /// A pause (or the start of the score) right before it / right after it.
     after_pause: bool,
     before_pause: bool,
@@ -558,6 +569,7 @@ fn segments(phones: &[ScorePhone], opts: &ScoreOptions) -> Vec<Seg> {
             begin,
             end,
             sung: p.sung,
+            word: p.word,
             after_pause,
             before_pause,
         };
@@ -1069,7 +1081,10 @@ fn closures(score: &mut GesturalScore, segs: &[Seg], opts: &ScoreOptions) {
                     Release::Plain => 1,
                     Release::Voiced => 2,
                 }];
-                if place == 1 && opts.t_burst_s > 0.0 && burst_for != 0.0 && !s.affricate_stop && !homorganic && (next_vowel || next.is_none()) {
+                // Before a vowel or a pause, and before /r w j/ of its own word ("trip", "dry"): with
+                // the next word's it made a cluster of them ("said rip" was heard "said drip").
+                let burst_before = next.is_none_or(|n| n.is_vowel_like() || (matches!(n.class, Class::Approximant { .. }) && n.word == s.word));
+                if place == 1 && opts.t_burst_s > 0.0 && burst_for != 0.0 && !s.affricate_stop && !homorganic && burst_before {
                     let shape = if closure == POSTALVEOLAR_CLOSURE { POSTALVEOLAR_FRICATIVE } else { "tt-alveolar-fricative" };
                     let b = closing_end.max(closure_end - opts.t_burst_before_s);
                     put(score, tier, shape, b, b + opts.t_burst_s);

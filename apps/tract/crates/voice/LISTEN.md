@@ -6,9 +6,11 @@ the singing against the written notes, and the speed. Every change was made one 
 measured on all three sets; the log is below. The recogniser is a stand-in for a listener, not
 the goal: no change was kept that makes the voice louder, harsher or stranger to please it.
 
-The log below was made with the speaker as fitted (JD3, modal voice: `Character::plain()`,
-`say --character plain`). The voice that speaks now is Ultron's (`ULTRON.md`): its numbers on
-the same sets, and what a change of the voice does to them, are there.
+The first log below (e00 to e13) was made with the speaker as fitted (JD3, modal voice:
+`Character::plain()`, `say --character plain`) on the first three sets. The voice that speaks
+now is Ultron's (`ULTRON.md`: its numbers on the same sets, and what a change of the voice does
+to them, are there). The consonant round further down (e14 on) was made with Ultron's voice, on
+six sets, with two recognisers and two controls for the noise of the measure.
 
 ## The sets
 
@@ -21,19 +23,42 @@ the same sets, and what a change of the voice does to them, are there.
 - `ultron.tsv`: ten lines in Ultron's manner, written for this check (116 words).
 - `words.tsv`: 24 words in "Say ___ again.", together every General American vowel (15, and
   ɚ ə) and consonant (24).
+- `manner.tsv`: thirty more lines for Ultron, most from the film (292 words).
+- `pairs.tsv`: 94 minimal pairs for the consonants, one word a line in a neutral frame: voiced
+  against voiceless stops at the start of a word, in a cluster, between vowels ("I said ___
+  again.") and at its end ("The word is ___."), /r l w/, and plurals against the word without
+  the /s/. The third column's first word is the group.
+- `starts.tsv`: sixteen sentences: eight that start with "A", four of them again with "The",
+  four with short function words inside (125 words).
+
+The same texts said by Filip's voice clone (the first four sets; `/mnt/storage/plint/tract/clone`)
+are what a person scores with the same recogniser: small.en hears Harvard 1.3% (3/240), the
+Ultron lines 0% (0/116), the carrier words 20.8% (15/72, 20 of 24 target words), manner 0.7%
+(2/292); medium.en 2.1% (5), 0.9% (1), 19.4% (14, 17 of 24), 0.3% (1). The carrier words are
+the text's fault, not the throat's: the clone's "Say bit again" is "Save it again" too, "Say
+bird again" "Savor it again", "Say boy again" "Same way again".
 
 ## How to run it
 
 ```
-CARGO_TARGET_DIR=/mnt/storage/plint/tract/target-say ~/.cargo/bin/cargo build --release -p voice --bins
 apps/tract/tools/listen.sh DIR [--opt key=value ...]     # renders the sets into DIR, then the WER
 apps/tract/tools/wer_sets.py --rescore DIR crates/voice/listen/*.tsv   # again from DIR/asr.tsv
+apps/tract/tools/pair_sounds.py DIR [DIR ...] -- crates/voice/listen/pairs.tsv   # the consonants of the pairs
 ```
 
-`listen.sh` runs `say --list` (3 lines at a time, one thread each) and `tools/wer_sets.py`
-(faster-whisper small.en, beam 5, as `asr.py`): per set the WER (errors over all its words), the
-words missed and what was heard. Numbers written as digits count as words ("5" is "five"). A
-setting of the score can be changed without building: `--opt key=value` (`ScoreOptions::set`).
+`listen.sh` renders the sets (`say --list`) and hears them (`tools/wer_sets.py`:
+faster-whisper small.en, beam 5, as `asr.py`; `LISTEN_MODELS="small.en medium.en"` for a second
+recogniser): per set the WER (errors over all its words), the words missed and what was heard,
+and for the pairs the target words heard by group. Both halves run on Filip's PC
+(`tools/pc_say.sh`, `tools/pc_wer.sh`: this checkout's code there, all six sets rendered in 45 s
+and heard in 4 minutes, medium.en in 17) or, with `LISTEN_ON=plint` or when the PC is off, here
+(an hour when the box is busy; it needs `cargo build --release -p voice --bins` and
+`CARGO_TARGET_DIR`). The two machines differ in the samples' last digits and the recogniser in
+a word here and there (the baseline's carrier words: 34 errors here, 37 there), so a before and
+an after come from the same machine. Numbers written as digits count as words ("5" is "five").
+`pair_sounds.py` counts, by spelling, whether the consonant a pair tests was heard, whatever
+became of the rest of the word ("dupe" for "dip" has its /d/). A setting of the score can be
+changed without building: `--opt key=value` (`ScoreOptions::set`).
 For looking inside: `cargo run --release -p voice --example probe -- "text" [from_ms to_ms]
 [--formants]` prints every 2.5 ms the phone, the narrowest section of the tract, the pressures
 below and above the glottis and in the mouth, or the tube's formants; `tools/phone_stats.py`
@@ -60,7 +85,7 @@ WER per set, errors/words. Each line is the one before it plus the change.
 | e12 | e10 again, from the committed defaults and `tools/listen.sh` | 0.138 (33) | 0.043 (5) | 0.611 (44) |
 | e13 | aspirated stops release at the end of their segment and aspirate into the vowel (Klatt's durations count the aspiration in the vowel, rule 11; VTL's builder in the stop, so P_h T_h K_h get closures of only 25-35 ms). Rejected: "the tall rider" heard "the tolerator", "clear spring" "Glierspring"; the carrier words gained 3 | 0.175 (42) | 0.043 (5) | 0.569 (41) |
 
-The defaults of `ScoreOptions` are e10 (= e12). Start to end: Harvard 16.3% → 13.8%, Ultron
+The defaults of `ScoreOptions` were e10 (= e12) to here (now e14, below). Start to end: Harvard 16.3% → 13.8%, Ultron
 8.6% → 4.3%, carrier words 90% → 61%.
 
 Tried on smaller probe sets and not taken further (no gain or worse): faster articulators (the
@@ -89,6 +114,158 @@ closure of /b/ (the recogniser still heard "Save it again" for "Say beat again")
   between "said" and "again". Voiced stops in clusters still sound voiceless ("Big dogs bark":
   "TikTok's back"): their closures are silent, as the oral pressure reaches the lung pressure
   within 5 ms of the closure in this tube model.
+
+## The consonant round (2026-12-01)
+
+Filip, after listening: "the words: sounds are mushy or wrong, consonants missing, words running
+together, hard to follow". This round looked for the cause of each known fault in the physics
+or in the score. The voice is Ultron's now (`Character::ultron()`), so the base is not e10's
+row above but ULTRON.md's: Harvard 41, Ultron lines 5, carrier words 34.
+
+### The measure and its noise
+
+Everything in the table below was rendered and heard on Filip's PC, small.en, all six sets
+(1221 words). Two controls that should not matter give the noise: half a semitone lower and 3%
+faster.
+
+| | Harvard | Ultron | words (targets) | manner | pairs (targets) | consonants of the pairs | starts | all |
+|---|---|---|---|---|---|---|---|---|
+| the voice before the round | 41 | 5 | 37 (8) | 24 | 76 (38) | 62/94 | 22 | 205 |
+| control: `--pitch -0.5` | 42 | 4 | 44 (6) | 21 | 72 (38) | 65/94 | 23 | 206 |
+| control: `--rate 1.03` | 45 | 5 | 44 (6) | 22 | 79 (33) | 58/94 | 22 | 217 |
+
+So a set moves by up to 7 errors and the sum by up to 12 for no reason, and a group of nine
+pairs by up to 3 (voiceless stops at the start of a word: 7, 7 and 4 of 9). medium.en on the
+voice before the round: Harvard 23, Ultron 5, words 39 (8), manner 21, pairs 75 (40), 59/94,
+starts 13, all 176; on the first control 25, 5, 39, 19, 68, 62/94, 16, all 172. The clone
+(above) is the ceiling: 3 and 0 errors where Tract has 41 and 5.
+
+### The faults and where they come from
+
+- **Voiced stops heard as voiceless** (of nine /b d g/ at the start of a word, one was heard as
+  voiced; "Big dogs bark": "TikTok's back"). Their closures were silent: the probe shows the
+  mouth at the lung pressure 5 ms after the closure. The model's walls do give (`tds.rs`: mass,
+  resistance and stiffness per section, and the sound of the wall is radiated: VocalTractLab
+  can make a voice bar), but its wall resistance is five times the measured one (5000 against
+  800-1600 dyn·s/cm³, for the sake of F1, says its source), so the walls take little at first
+  (by a rough sum a flow of P/50, in cgs units), and the glottis leaks more than that: the chink
+  between the arytenoids, 0.05 cm² in JD3's modal voice, 0.1 in Ultron's and in VTL's own
+  "voiced-plosive" shape, passes about 140 cm³/s at once. The mouth fills, the pressure across the folds is gone, and the folds' swing (which
+  goes with the root of that pressure) with it. With the chink shut only the pulses fill the
+  mouth, the walls take them up (their time constant is 50 ms), and the voice goes on for the
+  whole closure, 12 to 15 dB under the vowels, all of it below 400 Hz. Making the mouth larger
+  (the larynx down, the pharynx wide) does nothing in this model: a section's pressure is
+  worked out from the flows in and out, with no term for its volume changing.
+- **/t/ and /d/ heard as /p/ and /b/** ("dip": "BIP", "tip": "beep"; "rare dish": "rare
+  bitch" once the /d/ was voiced). Not mended in the defaults (`t_burst_s`). VTL's noise source at the teeth is a plosive's (below
+  1.5 kHz) or a fricative's (to 5 kHz) by how far the sides of the tongue tip are raised (TS3:
+  0 in the closure's shape, 1 in the fricative's): at the release of its /t/ there is nothing
+  above 2 kHz (-85 dB against the loudest frame, then -30), where an English /t/ has its burst.
+- **A stop before another stop is released** (`stop_overlap_s`, off; "said pat": between the
+  two closures the tract opens for 20 ms and gives a voiced blip of -12 dB). VTL's builder releases every stop a VOT
+  before its end: German. English holds the first closure until the second is made.
+- **Aspirated stops**: the voice starts 25 ms after the release (the glottal gesture ends 7 to
+  30 ms after it, and with English segment lengths the closure is only 45 ms), and the breath
+  noise is 25 dB weaker above 2 kHz than the clone's in "pot" (-34 to -38 dB against -10); at
+  the model's loudest setting (AS 0 dB; every glottal shape of JD3 has -10) still 13 dB. The
+  bursts of /k g/ are the weakest (a wall source below 800 Hz at 0.4 of the fricatives' gain):
+  in a cluster with /l r/, whose rounded lips are there before the release, they are heard as
+  labials ("glass": "bless", "grow": "bro"). The noise sources are the engine's.
+- **/l/ heard as /w/** ("lip": "whip", "lay": "way", "blade": "wait"). The tube has no side
+  branch, so the lateral has no zero and is as loud as the vowel after it (-17 dB in "blade");
+  with F2 near 1000 Hz, where the fit put it, that is a /w/. After another tongue tip
+  consonant ("said lip", "slip") its gesture cannot start before the other's ends: 50 ms of it
+  are left and F2 only comes down to 1300 Hz.
+- **/r/ in a coda** ("dark", "short", "far"): F3 only reaches 1850-2170 Hz (target 1570). In
+  "dark" the /k/'s gesture takes the tongue body while the /r/ is still on.
+- **"A" at the start of a sentence heard as "The"**: a schwa of 78 ms that fades in on a
+  breath while the lung pressure rises. A hard attack (below) changes the sound and not what
+  is heard; both recognisers write "The". Its length is `english`'s and `prosody`'s.
+- **"Say" before a labial heard as "save"**: the clone's is heard so too. The text's fault.
+- **Plurals**: a final /z/ after /n/ or /d/ has 60 ms, its gesture cannot start before the
+  other's ends, and the pressure falls from 60 ms before the end: the constriction is there for
+  30 ms. Before a pause they are heard all the same (5 or 6 of 6); "lemons makes" inside a
+  sentence is not.
+
+### The log
+
+Errors per set (of 240, 116, 72, 292, 376, 125 words; all: of 1221), in brackets the target
+words heard (of 24 and 94); "consonants": `pair_sounds.py`, of 94. Each numbered line is the
+last kept one plus the change; a letter is a change that was not carried on.
+
+| # | change | Harvard | Ultron | words | manner | pairs | consonants | starts | all |
+|---|---|---|---|---|---|---|---|---|---|
+| | the voice before the round (e10 as Ultron) | 41 | 5 | 37 (8) | 24 | 76 (38) | 62 | 22 | 205 |
+| e14 | voiced stops close with the voice as it is but without its chink (the glottal shape `voiced-closure`, a virtual target of -0.25 cm² as VTL's "stop" shape has one), from 40 ms before the closure to 70 ms before the release; not after a pause. Kept: seven of nine /b d g/ at the start of a word are heard as voiced (one before), eight of eight at its end (five) | 45 | 5 | 31 (11) | 26 | 54 (45) | 76 | 14 | 175 |
+| e14a | a vowel after a pause starts with the folds together and the pressure up (a hard attack). Rejected: "A" is "The" as before | 46 | 5 | 31 (11) | 26 | 56 (45) | 79 | 15 | 179 |
+| e14b | aspirated stops release at the end of their segment (e13 again) and the folds stay apart until 30 ms after the release: a closure of 85 ms, the voice 60 ms after the release. Not kept: Harvard loses five again | 50 | 5 | 30 (12) | 22 | 54 (45) | 77 | 17 | 178 |
+| e14c | ... and the breath noise of an aspirated stop at the model's loudest (AS 0 dB). Not kept: no change, and louder | 51 | 5 | 30 (13) | 21 | 53 (46) | 77 | 18 | 178 |
+| e14d | ... and T and D let go through the alveolar fricative's shape for 30 ms (before vowels, pauses and every approximant) | 47 | 6 | 30 (13) | 21 | 55 (45) | 73 | 14 | 173 |
+| e14e | ... and a stop before a stop or nasal of another place is not released | 48 | 6 | 30 (13) | 26 | 56 (45) | 74 | 14 | 180 |
+| e14f | ... and /l/ or /r/ after another tongue tip consonant ends its gesture 20 ms before its segment's end, not 55. Not kept | 47 | 6 | 30 (13) | 28 | 53 (47) | 76 | 14 | 178 |
+| e14g | (from e14e) the onset /l/ is JD3's own lateral (F2 1450-1900 Hz). Not kept: no more /l/ heard (3 of 6), and it is a German /l/ | 46 | 6 | 29 (13) | 26 | 59 (42) | 71 | 13 | 179 |
+| e14h | ... and a fricative before a pause is held 40 ms longer and a voiced one opens its glottis from 30% on. Not kept: the plurals before a pause were heard already | 46 | 6 | 29 (13) | 26 | 57 (44) | 72 | 12 | 176 |
+| e14i | ... and /r/ in a coda 30 ms earlier, the approximants' gestures faster (8 ms). Not kept | 43 | 9 | 30 (13) | 27 | 54 (48) | 76 | 10 | 173 |
+| e14j | (from e14) T and D let go through the alveolar fricative's shape, and a stop before another stop is not released (e14d and e14e without the aspirated stops' changes). Not on: inside the noise, and it made "said rip" "said drip" (three of the six /r/ pairs) | 44 | 6 | 31 (11) | 27 | 50 (49) | 74 | 11 | 169 |
+
+The defaults of `ScoreOptions` are e14: the voice bar, the one change the recogniser hears
+beyond its noise (30 errors fewer in all, 22 of them in the pairs, 14 more of the pairs'
+consonants; Harvard's four more are what the controls give). Everything after it is inside the
+noise (169 to 180 against 175) and is left as a switch, off: `t_burst_s` and `stop_overlap_s`
+(e14j: a measured fault behind each, the best sum of all, and the next to try by ear; since
+that run the burst before an approximant is only made inside a word, which has not been
+measured), `aspiration_in_vowel`, `aspirated_glottal_s` and `aspiration_db` (the voice 25 ms
+after the release is a measured fault too, but the change cost Harvard words both times it was
+tried: e13, e14b), `vowel_attack`, `approx_lead_after_tip_s`, `l_jd3`, `final_fric_hold_s`,
+`final_fric_devoice_at`, `r_coda_extra_s`, `r_coda_lead_s`.
+
+How the voice bar was found, on Plint before the PC was used (not comparable with the table to
+the word): the first version took VTL's "voiced-plosive" folds, held the gesture to the release
+and voiced stops after a pause as well. The pairs gained (voiced stops at the start of a word
+8 of 9) but the voiceless ones were lost (2 of 9, from 7) and Harvard went from 41 to 60
+errors. The chink stayed shut for 70 ms after every release, and Ultron's voice without its
+chink is 8 dB louder and 10 dB brighter above 2 kHz: every vowel after a /b d g/ jumped out
+("rare dish": "rare bitch", "Glue": "Bow" with 100 ms of voice before the release). Ending the
+gesture 70 ms before the release brings the chink back as the stop lets go: the bar is as
+strong (-13 to -16 dB against the loudest frame, through the whole closure) and the vowel
+after it starts as the vowels do.
+
+The second recogniser and the judge on the kept steps (`LISTEN_MODELS`, the lead's
+`tools/judge.py` on the Harvard, Ultron and manner lines, 70 files):
+
+| | medium.en: Harvard | Ultron | words | manner | pairs | consonants | starts | all | natural (UTMOS) | like the clone |
+|---|---|---|---|---|---|---|---|---|---|---|
+| before the round | 23 | 5 | 39 (8) | 21 | 75 (40) | 59 | 13 | 176 | 3.13 | 0.074 |
+| control `--pitch -0.5` | 25 | 5 | 39 (7) | 19 | 68 (45) | 62 | 16 | 172 | 3.14 | 0.077 |
+| e14 (the defaults) | not run | | | | | | | | 3.14 | 0.077 |
+| e14j | 27 | 6 | 36 (10) | 23 | 61 (47) | 69 | 9 | 162 | 3.17 | 0.086 |
+
+medium.en was run on e14j and not on e14 itself (the round was stopped there): with the voice
+bar and the two switches it hears 14 errors fewer than before the round (the control: 4
+fewer), the same direction as small.en. Neither judge is moved by any step (the two controls:
+3.14 and 3.15, 0.077 and 0.072).
+
+Tried on the probe and on short runs and not taken further: a back vowel on the vowel tier
+under the consonant before an /l/ (F2 1307 against 1312 Hz); K and G let go through JD3's
+palatal or uvular fricative (no more noise above 2 kHz, the release 15 ms later); the
+voiceless stops' glottal gesture 30 and 45 ms before the closure instead of 10 (their closures
+are silent after 30 ms either way); the lung pressure of a final fricative falling later
+(1.6 dB).
+
+### What still fails (e14)
+
+- Voiceless stops after "said" are heard as /h/ or a voiced stop about as often as before
+  ("cap": "help", "pear": "there", "town": "down"): the short voice onset time and the weak
+  breath above. The bursts of /k g/ and of /p b/ are VTL's, low and weak.
+- /l/ before a vowel (3 of 6 pairs heard, as before; "lake": "wake", "lay": "way") and in clusters
+  ("played": "late", "blade": "wait"): the missing zero.
+- "A" at the start of a sentence (still "The" most of the time, with either recogniser), "tea" as "the",
+  "lemons makes" as "lemon makes", short function words ("are" as "were", "you" as "to"):
+  lengths, which are `english`'s and `prosody`'s. A sentence-initial "A" has 78 ms; the plural
+  /z/ after a nasal 60.
+- Vowels, in the pairs more than anything else ("cab": "keb", "bet": "bad", "dug": "dog",
+  "lock": "luck", "down": "done"): not this round's.
+- "Say" + labial: the frame; the clone fails it too.
 
 ## Pitch and pace
 
