@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Build the TV app into data/tv-music/plint-music.apk.   apps/tv-music/build.sh [--install]
-# Rust for the stick (armv7, the NDK on the array), packaged with Google's build tools in a JDK container
+# Rust for the stick (armv7, the NDK on the array) and a little Java (android/java: the media session),
+# packaged with Google's build tools in a JDK container
 # (the same SDK as apps/tv-home). The signing key is made once and kept in data/tv-music: updates need it.
 set -euo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -21,6 +22,9 @@ docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp -v "$here:/src:ro" -v "$out:
     bt=/sdk/build-tools/34.0.0; android=/sdk/platforms/android-34/android.jar
     cd "$(mktemp -d)"
     $bt/aapt2 link -o app.apk -I $android --manifest /src/android/AndroidManifest.xml
+    javac -source 8 -target 8 -Xlint:-options -cp $android -d classes $(find /src/android/java -name "*.java")
+    $bt/d8 --release --lib $android --min-api 30 --output . $(find classes -name "*.class")
+    $bt/aapt add app.apk classes.dex >/dev/null
     mkdir -p lib/armeabi-v7a && cp /so/libmain.so lib/armeabi-v7a/ && $bt/aapt add app.apk lib/armeabi-v7a/libmain.so >/dev/null
     $bt/zipalign -f -p 4 app.apk aligned.apk
     [ -f /out/music.keystore ] || keytool -genkeypair -keystore /out/music.keystore -storepass android -keypass android \

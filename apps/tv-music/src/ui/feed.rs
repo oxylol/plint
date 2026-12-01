@@ -73,7 +73,7 @@ pub enum Dir {
 #[derive(Clone, Debug)]
 pub enum Action {
     Open(Card),
-    Play { context: String, index: Option<usize>, shuffle: bool },
+    Play { context: String, index: Option<usize>, track: Option<String>, shuffle: bool },
     Menu(Track),
     Save { uri: String, on: bool },
     Filter(usize),
@@ -197,8 +197,8 @@ impl Feed {
         let col = self.col();
         match self.focused()? {
             Block::Buttons { context, btns, saved } => Some(match btns.get(col)? {
-                Btn::Play => Action::Play { context: context.clone(), index: None, shuffle: false },
-                Btn::Shuffle => Action::Play { context: context.clone(), index: None, shuffle: true },
+                Btn::Play => Action::Play { context: context.clone(), index: None, track: None, shuffle: false },
+                Btn::Shuffle => Action::Play { context: context.clone(), index: None, track: None, shuffle: true },
                 Btn::Save => Action::Save { uri: context.clone(), on: !saved },
             }),
             Block::Shelf(s) => s.cards.get(col).cloned().map(Action::Open),
@@ -210,7 +210,7 @@ impl Feed {
                 } else if !t.playable {
                     None
                 } else {
-                    Some(Action::Play { context: context.clone().unwrap_or_else(|| t.uri.clone()), index: *index, shuffle: false })
+                    Some(Action::Play { context: context.clone().unwrap_or_else(|| t.uri.clone()), index: *index, track: Some(t.uri.clone()), shuffle: false })
                 }
             }
             Block::Item(c) => Some(Action::Open(c.clone())),

@@ -9,9 +9,13 @@ pub enum Request {
     Library,
     Page(String),
     Search(String),
-    /// Play a playlist, album or artist from a track (by index in what the page shows), or from the start.
-    Play { context: String, index: Option<usize>, shuffle: bool },
+    /// Play a playlist, album or artist from a track (its uri, or its index in what the page shows),
+    /// or from the start. A track uri as the context plays that song alone (then autoplay).
+    Play { context: String, index: Option<usize>, track: Option<String>, shuffle: bool },
     PlayPause,
+    /// From the media session, which says play or pause rather than toggle.
+    Resume,
+    Pause,
     Next,
     Prev,
     Seek(u32),

@@ -1,7 +1,10 @@
 //! The TV app's screens on Plint, with sample data, at 1280 x 720 — for tests (`test/run.sh` runs it in a
 //! container with a virtual screen).
 //!
-//!   desk [--script FILE]
+//!   desk [--script FILE] [--spotify DATA_DIR]
+//!
+//! `--spotify` uses the real Spotify (signed in with tools/login, files in DATA_DIR) and plays silently:
+//! the decoded sound goes nowhere, the log shows its loudness.
 //!
 //! A script is one step a line: `down`, `up 3`, `left`, `right`, `ok`, `back`, `pp` (play/pause),
 //! `type words`, `wait 500`, `shot out.png`, `expect <text in the focus description>`. A line starting with `#` is a comment.
@@ -37,9 +40,29 @@ fn parse(src: &str) -> Vec<Step> {
     steps
 }
 
+struct Logger;
+static LOGGER: Logger = Logger;
+impl log::Log for Logger {
+    fn enabled(&self, m: &log::Metadata) -> bool {
+        m.level() <= log::Level::Info && (m.target().starts_with("main") || m.level() <= log::Level::Warn)
+    }
+    fn log(&self, r: &log::Record) {
+        if self.enabled(r.metadata()) {
+            eprintln!("{} {}: {}", r.level(), r.target(), r.args());
+        }
+    }
+    fn flush(&self) {}
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     let script = args.iter().position(|a| a == "--script").and_then(|i| args.get(i + 1)).map(|f| parse(&std::fs::read_to_string(f).expect("script file")));
+    let spotify = args.iter().position(|a| a == "--spotify").and_then(|i| args.get(i + 1)).cloned();
+    if spotify.is_some() {
+        // the backend's own log lines (sign-in, rate limits, the sound's loudness)
+        log::set_max_level(log::LevelFilter::Info);
+        let _ = log::set_logger(&LOGGER);
+    }
     let results: Arc<Mutex<Vec<String>>> = Arc::default();
     let r2 = results.clone();
     let options = eframe::NativeOptions {
@@ -50,7 +73,11 @@ fn main() {
         "tv-music",
         options,
         Box::new(move |cc| {
-            let mut app = main::make_app(cc, vec![]);
+            let mode = match spotify {
+                Some(d) => main::Mode::Spotify { data: d.into(), silent: true },
+                None => main::Mode::Sample,
+            };
+            let mut app = main::make_app(cc, vec![], mode);
             if let Some(steps) = script {
                 app.script = Some(Script::new(steps, r2));
             }

@@ -291,7 +291,7 @@ pub fn start(wake: Wake) -> Backend {
                         Request::Library => send(Event::Library(library())),
                         Request::Page(uri) => send(Event::Page(page(&uri, &p.saved))),
                         Request::Search(q) => send(Event::Search(search(&q))),
-                        Request::Play { context, index, shuffle } => {
+                        Request::Play { context, index, shuffle, .. } => {
                             let pg = page(&context, &p.saved);
                             p.order = pg.tracks.clone();
                             if shuffle {
@@ -309,6 +309,16 @@ pub fn start(wake: Wake) -> Backend {
                         Request::PlayPause if p.s.track.is_some() => {
                             p.freeze();
                             p.s.playing = !p.s.playing;
+                            changed = true;
+                        }
+                        Request::Resume if p.s.track.is_some() => {
+                            p.freeze();
+                            p.s.playing = true;
+                            changed = true;
+                        }
+                        Request::Pause if p.s.track.is_some() => {
+                            p.freeze();
+                            p.s.playing = false;
                             changed = true;
                         }
                         Request::Next if p.s.track.is_some() => {

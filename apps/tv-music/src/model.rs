@@ -1,7 +1,8 @@
 //! What the screens show. The sample backend and the Spotify backend both fill these.
+use serde::{Deserialize, Serialize};
 use std::time::Instant;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub enum Kind {
     #[default]
     Playlist,
@@ -23,7 +24,7 @@ impl Kind {
 }
 
 /// A tile: a playlist, album, artist or folder, with its cover.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct Card {
     pub uri: String,
     pub kind: Kind,
@@ -32,7 +33,7 @@ pub struct Card {
     pub image: Option<String>,
 }
 
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct Shelf {
     pub title: String,
     pub cards: Vec<Card>,

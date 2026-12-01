@@ -261,6 +261,7 @@ impl App {
                         }
                     }
                     self.player = s;
+                    crate::android::now_playing(&self.player);
                     for v in self.stack.iter_mut() {
                         if let View::Queue(f) = v {
                             f.set(queue_blocks(&self.player), true);
@@ -334,7 +335,10 @@ impl App {
                     }
                 }
                 Nav::Right | Nav::Ok => self.enter_content(),
-                Nav::Back => self.leave = true,
+                Nav::Back => {
+                    self.leave = true;
+                    crate::android::leave();
+                }
                 _ => {}
             },
             Zone::Bar => match nav {
@@ -426,7 +430,7 @@ impl App {
     fn act(&mut self, a: Action) {
         match a {
             Action::Open(card) => self.open(card),
-            Action::Play { context, index, shuffle } => self.send(Request::Play { context, index, shuffle }),
+            Action::Play { context, index, track, shuffle } => self.send(Request::Play { context, index, track, shuffle }),
             Action::Menu(t) => self.open_menu(t),
             Action::Save { uri, on } => {
                 self.send(Request::Save(uri.clone(), on));
@@ -739,7 +743,7 @@ impl App {
             let r = Rect::from_center_size(pos2(W / 2.0, H / 2.0), vec2(640.0, 200.0));
             p.rect_filled(r, CornerRadius::same(10), ELEVATED);
             text(p, r.center_top() + vec2(0.0, 48.0), Align2::CENTER_TOP, "Not signed in to Spotify", bold(26.0), TEXT, 600.0);
-            text(p, r.center_top() + vec2(0.0, 96.0), Align2::CENTER_TOP, "Sign-in is done from Plint (plint tv music login).", font(18.0), SUB, 600.0);
+            text(p, r.center_top() + vec2(0.0, 96.0), Align2::CENTER_TOP, "The sign-in is done once from Plint (apps/tv-music/README.md).", font(18.0), SUB, 600.0);
         }
     }
 
@@ -1093,7 +1097,8 @@ fn queue_blocks(s: &PlayerState) -> Vec<Block> {
         }
     }
     if !s.next.is_empty() {
-        b.push(Block::Title(format!("Next from: {}", s.context_title)));
+        // the Spotify backend cannot tell hand-queued songs from the playlist's, so it lists them together
+        b.push(Block::Title(if s.queue.is_empty() || s.context_title.is_empty() { "Next up".into() } else { format!("Next from: {}", s.context_title) }));
         for (i, t) in s.next.iter().enumerate() {
             b.push(Block::Track { t: t.clone(), n: i + 1, context: None, index: None, thumb: true });
         }
