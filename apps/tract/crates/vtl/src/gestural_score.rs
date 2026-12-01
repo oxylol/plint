@@ -558,6 +558,11 @@ pub struct GesturalScore<'a> {
     // C++: inputSignal and tauSignal (resized, never used) are left out; the static Tube of
     // hasVocalTactClosure() is this one (its pharynx-mouth part is written before each use).
     closure_tube: Box<Tube>,
+    /// For calc_curves(): from where on each curve holds one value only (the neutral value it
+    /// was cleared with), and that value's bits. The curves are 60 s long and a score seldom is:
+    /// calc_curves() clears and converts the part that can hold anything else, not all of it.
+    tract_curve_tail: [Option<(usize, u64)>; NUM_PARAMS],
+    glottis_curve_tail: [Option<(usize, u64)>; glottis::MAX_CONTROL_PARAMS],
 }
 
 /// Reference frequency for the conversion between Hz and st.
@@ -594,6 +599,8 @@ impl<'a> GesturalScore<'a> {
             right_tube: Box::new(Tube::new()),
             left_tube_index: -1,
             closure_tube: Box::new(Tube::new()),
+            tract_curve_tail: [None; NUM_PARAMS],
+            glottis_curve_tail: [None; glottis::MAX_CONTROL_PARAMS],
         };
 
         // Init the gesture sequences.
@@ -1707,25 +1714,54 @@ impl<'a> GesturalScore<'a> {
         self.calc_tract_param_targets();
         self.calc_glottis_param_targets();
 
-        // Clear all curves with neutral values.
+        // The last sample calc_param_curve() writes (the same computation as there), and the
+        // first one after it.
+        let score_duration_s = self.get_score_duration_s();
+        let mut final_point_index = double_to_int((score_duration_s + 0.010) * CURVE_SAMPLING_RATE as f64);
+        if final_point_index >= MAX_CURVE_SAMPLES as i32 {
+            final_point_index = MAX_CURVE_SAMPLES as i32 - 1;
+        }
+        let written = (final_point_index + 1).max(0) as usize;
+
+        // Clear all curves with neutral values. (C++: every sample of every curve. Here: the
+        // samples that may hold another value; the rest was cleared with this value before, and
+        // nothing has written there since. The curves are public, but are written here and in
+        // get_f0_statistic() only, both within the score's duration.)
+        let clear = |curve: &mut [f64], tail: &mut Option<(usize, u64)>, value: f64, tail_value: f64| -> usize {
+            // (Also what calc_param_curve() may write below: for F0 these samples are converted.)
+            let cleared = match *tail {
+                Some((from, bits)) if bits == tail_value.to_bits() => from.max(written).min(curve.len()),
+                _ => curve.len(),
+            };
+            curve[..cleared].fill(value);
+            *tail = Some((written.min(curve.len()), tail_value.to_bits()));
+            cleared
+        };
+
         for i in 0..NUM_PARAMS {
             let neutral = self.vocal_tract.param[i].neutral;
-            self.tract_param_curve[i].fill(neutral);
+            clear(&mut self.tract_param_curve[i], &mut self.tract_curve_tail[i], neutral, neutral);
         }
 
         let num_glottis_params = self.glottis.base().control_param.len();
+        // The samples of the F0 curve that are not known to hold the neutral value in Hz.
+        let mut f0_cleared = MAX_CURVE_SAMPLES;
         for i in 0..num_glottis_params {
             let mut neutral = self.glottis.base().control_param[i].neutral;
+            let mut tail_value = neutral;
             // For F0, initialize the neutral value in st. They will be converted back into Hz
             // below after filtering the st-targets.
             if i == glottis::FREQUENCY {
                 neutral = Self::get_f0_st(neutral);
+                tail_value = Self::get_f0_hz(neutral);
             }
-            self.glottis_param_curve[i].fill(neutral);
+            let cleared = clear(&mut self.glottis_param_curve[i], &mut self.glottis_curve_tail[i], neutral, tail_value);
+            if i == glottis::FREQUENCY {
+                f0_cleared = cleared;
+            }
         }
 
         // Convert the targets into time signals.
-        let score_duration_s = self.get_score_duration_s();
         for i in 0..NUM_PARAMS {
             calc_param_curve(&mut self.tract_param_targets[i], &mut self.tract_param_curve[i], score_duration_s);
         }
@@ -1735,8 +1771,11 @@ impl<'a> GesturalScore<'a> {
         }
 
         // The targets and their slopes for F0 are expressed in semitones, but we want the final
-        // parameter curve to be in Hz. So, transform the values here.
-        for x in self.glottis_param_curve[glottis::FREQUENCY].iter_mut() {
+        // parameter curve to be in Hz. So, transform the values here. (C++: every sample. Here:
+        // those that were cleared or written above; the rest holds the neutral value in Hz.)
+        let curve = &mut self.glottis_param_curve[glottis::FREQUENCY];
+        let n = f0_cleared.min(curve.len());
+        for x in curve[..n].iter_mut() {
             *x = Self::get_f0_hz(*x);
         }
     }
