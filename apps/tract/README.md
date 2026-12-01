@@ -18,7 +18,12 @@ same song format.
 - `crates/vtl/src/parallel.rs` (Plint's own): gestural scores, tract sequences and vtlSynthBlock on
   several threads, the same samples to the last bit, and streamed in blocks of 110 samples (2.5 ms)
   as they are made. Workers compute the vocal tract shapes ahead; the calling thread runs the
-  acoustics, which cannot be split. Threads default to the cores but one.
+  acoustics, which cannot be split. Threads default to the cores but one. Two switches in its
+  `Options` give up the last bits for speed, both off unless asked for: `fast_solver` (the
+  acoustics' equations solved in another order; the difference is 130 dB and more below the
+  signal) and `geometry_step` (the vocal tract for every n-th frame only; audibly close, not
+  sample for sample). `voice` reads them from `TRACT_FAST_SOLVER=1` and `TRACT_GEOMETRY_STEP=2`;
+  what each gains and costs is in the Speed section of `crates/voice/LISTEN.md`.
 - `crates/english`: American English text front end: normalisation, phrasing, CMUdict with NRL
   letter-to-sound for the rest, weak forms, syllables (and hyphenated lyrics), allophones (flap,
   aspiration, dark l, syllabic n/l, glottal stop), Klatt's duration rules. `english-cli "a line"`.
@@ -63,6 +68,8 @@ apps/tract/reference/build.sh                       # once, and after a reboot o
 CARGO_TARGET_DIR=/mnt/storage/plint/tract/target ~/.cargo/bin/cargo test -- --test-threads=3
 # speed on 1-4 threads (seconds of computing per second of audio, time to the first block):
 CARGO_TARGET_DIR=/mnt/storage/plint/tract/target ~/.cargo/bin/cargo test --release -p vtl --test parallel -- --ignored --nocapture
+# where a render's time goes, stage by stage, each with a hash of its bits (the head of the file says how):
+CARGO_TARGET_DIR=/mnt/storage/plint/tract/target-say ~/.cargo/bin/cargo run --release -p voice --example speed -- render "There are no strings on me." 3
 /mnt/storage/plint/tract/asr/.venv/bin/python apps/tract/tools/asr.py file.wav="the words"
 # speak, and the listening sets (crates/voice/LISTEN.md):
 CARGO_TARGET_DIR=/mnt/storage/plint/tract/target-say ~/.cargo/bin/cargo build --release -p voice --bins

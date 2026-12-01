@@ -10,6 +10,7 @@
 //! speed acoustics FRAMES [reps] the tubes first (not timed), then glottis and TdsModel alone
 //! speed synth FRAMES [threads]  parallel::synthesize_frames per chunk, as render does
 //! speed render "text" [threads] Voice::render_stream, with the time to the first block
+//! speed diff FRAMES|"text" [threads]  each switch of parallel::Options against the exact samples
 //! ```
 //!
 //! `cargo run --release -p voice --example speed -- …`. `TRACT_GEOMETRY_STEP` and the other
@@ -229,9 +230,68 @@ fn main() {
                 stats.frames += s.frames;
                 stats.recomputed += s.recomputed;
                 stats.helped += s.helped;
+                stats.interpolated += s.interpolated;
             }
             let wall = t0.elapsed().as_secs_f64();
             println!("synth on {threads}: {a:.2} s of audio, wall {wall:.3} s ({:.3} per s), {stats:?}, hash {:016x}", wall / a, h.0);
+        }
+        "diff" => {
+            // The samples with each switch against the exact ones: the signal-to-difference
+            // ratio over the whole text and the largest difference against the peak.
+            let chunks = if std::path::Path::new(&arg).is_file() { read_frames(&arg) } else { build_chunks(&voice, &arg) };
+            let threads = if n == 0 { parallel::default_threads() } else { n };
+            let synth_all = |popts: &parallel::Options| -> Vec<f64> {
+                let (mut vt, mut glottis) = voice.models();
+                let mut tds = TdsModel::new();
+                // Without the noise sources (their random numbers make two renders that differ
+                // a little differ a lot wherever there is noise): what is left is the tube's.
+                if std::env::var_os("TRACT_DIFF_NO_NOISE").is_some() {
+                    tds.options.generate_noise_sources = false;
+                }
+                let mut out = Vec::new();
+                for frames in &chunks {
+                    let mut synth = Synthesizer::new();
+                    synth.init(&mut *glottis, &mut tds);
+                    parallel::synthesize_frames(&mut synth, &mut *glottis, &mut vt, &mut tds, frames, popts, &mut |part| {
+                        out.extend_from_slice(part);
+                        ControlFlow::Continue(())
+                    });
+                }
+                out
+            };
+            let exact = synth_all(&parallel::Options::threads(threads));
+            let peak = exact.iter().fold(0.0f64, |m, x| m.max(x.abs()));
+            let power: f64 = exact.iter().map(|x| x * x).sum();
+            println!("{:.2} s of audio, peak {:.4}", exact.len() as f64 / RATE, peak);
+            let variants = [
+                ("geometry_step 2", parallel::Options { geometry_step: 2, ..parallel::Options::threads(threads) }),
+                ("geometry_step 3", parallel::Options { geometry_step: 3, ..parallel::Options::threads(threads) }),
+                ("geometry_step 4", parallel::Options { geometry_step: 4, ..parallel::Options::threads(threads) }),
+                ("fast_solver", parallel::Options { fast_solver: true, ..parallel::Options::threads(threads) }),
+                ("geometry_step 2 + fast_solver", parallel::Options { geometry_step: 2, fast_solver: true, ..parallel::Options::threads(threads) }),
+            ];
+            for (name, popts) in variants {
+                let other = synth_all(&popts);
+                assert_eq!(other.len(), exact.len());
+                let diff: f64 = exact.iter().zip(&other).map(|(a, b)| (a - b) * (a - b)).sum();
+                let max = exact.iter().zip(&other).fold(0.0f64, |m, (a, b)| m.max((a - b).abs()));
+                // The worst 50 ms: the signal-to-difference ratio of each window with signal.
+                let w = (0.05 * RATE) as usize;
+                let mut worst = f64::INFINITY;
+                for (a, b) in exact.chunks(w).zip(other.chunks(w)) {
+                    let p: f64 = a.iter().map(|x| x * x).sum();
+                    let d: f64 = a.iter().zip(b).map(|(x, y)| (x - y) * (x - y)).sum();
+                    if p > 1e-4 * power * a.len() as f64 / exact.len() as f64 && d > 0.0 {
+                        worst = worst.min(10.0 * (p / d).log10());
+                    }
+                }
+                println!(
+                    "{name}: signal-to-difference {:.1} dB, worst 50 ms {:.1} dB, largest difference {:.1} dB below the peak",
+                    10.0 * (power / diff.max(1e-300)).log10(),
+                    worst,
+                    -20.0 * (max.max(1e-300) / peak).log10()
+                );
+            }
         }
         "render" => {
             let opts = voice::RenderOptions { threads: n, ..Default::default() };

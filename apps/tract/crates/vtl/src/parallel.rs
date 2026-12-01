@@ -27,6 +27,12 @@
 // The models are left as the sequential path leaves them: the glottis, the TdsModel and the
 // synthesizer went through the same calls; the vocal tract is calculated once more at the end
 // with the last frame (and the incisor position carried into it).
+//
+// Two switches trade the last bits for speed, both off unless asked for (Options):
+// - geometry_step n > 1: the vocal tract is calculated for every n-th frame only (and the first
+//   and the last), and the tubes of the frames between are interpolated (Tube::interpolate, as
+//   the synthesis does between two frames anyway). The glottis is still set every frame.
+// - fast_solver: the TdsModel solves its equations with SolverType::LeavesFirst (tds.rs).
 
 use crate::api::Vtl;
 use crate::constants::SAMPLING_RATE;
@@ -82,11 +88,23 @@ pub struct Options {
     /// How many frames the tubes may be ahead of the acoustics.
     pub window: usize,
     pub guess: Guess,
+    /// 1: the vocal tract is calculated for every frame (the samples of the sequential path).
+    /// n > 1: for every n-th frame, the tubes between interpolated (NOT the same samples; with
+    /// 2, the tube moves in straight lines over 5 ms instead of 2.5 ms).
+    pub geometry_step: usize,
+    /// The acoustics solve their equations in another order (tds::SolverType::LeavesFirst)
+    /// for the time of the synthesis: NOT the same samples (they differ from the last bits on).
+    pub fast_solver: bool,
 }
 
 impl Options {
     pub fn threads(threads: usize) -> Options {
-        Options { threads, window: 64, guess: Guess::Latest }
+        Options { threads, window: 64, guess: Guess::Latest, geometry_step: 1, fast_solver: false }
+    }
+
+    /// The samples of the sequential path, to the last bit?
+    pub fn is_exact(&self) -> bool {
+        (self.geometry_step <= 1) && !self.fast_solver
     }
 }
 
@@ -116,6 +134,8 @@ pub struct Stats {
     /// Tubes the calling thread made: the first HEAD_FRAMES, and those it made while it waited
     /// (recomputations not counted).
     pub helped: usize,
+    /// Frames whose tube was interpolated between its neighbours' (Options::geometry_step).
+    pub interpolated: usize,
 }
 
 /// The tube of a frame, and the incisor position before (the guess) and after calculate_all().
@@ -210,12 +230,13 @@ impl Shared {
         self.published.notify_one();
     }
 
-    /// The tube of frame k for the acoustics; the calling thread computes the next frames itself
-    /// while it waits.
+    /// The tube of key frame k for the acoustics; the calling thread computes the next key frames
+    /// itself while it waits.
     fn take(
         &self,
         k: usize,
         frames: &[Frame],
+        keys: &[usize],
         vocal_tract: &mut VocalTract,
         tube: &mut Tube,
         stats: &mut Stats,
@@ -229,12 +250,12 @@ impl Shared {
             if let Some(g) = s.slots[k % self.window].take() {
                 return g;
             }
-            if s.next < frames.len() && s.next < s.consumed + self.window {
+            if s.next < keys.len() && s.next < s.consumed + self.window {
                 let j = s.next;
                 s.next += 1;
                 let guess = self.guess(&s, j);
                 drop(s);
-                let g = geometry(vocal_tract, tube, &frames[j].tract_params, guess);
+                let g = geometry(vocal_tract, tube, &frames[keys[j]].tract_params, guess);
                 stats.helped += 1;
                 s = self.lock();
                 s.slots[j % self.window] = Some(g);
@@ -286,9 +307,40 @@ impl Drop for FailOnPanic<'_> {
 /// As `for f in frames { synth.add_tract(glottis, vocal_tract, tds_model, &f.glottis_params,
 /// &f.tract_params, f.num_samples, &mut part) }`, on options.threads threads, with the samples of
 /// each frame that makes some given to the sink as soon as they are made (the same samples, and
-/// the models left in the same state). The sink can stop the synthesis (ControlFlow::Break): the
-/// models are then left as after the frame of the last samples it got.
+/// the models left in the same state, unless the options say otherwise). The sink can stop the
+/// synthesis (ControlFlow::Break): the models are then left as after the frame of the last
+/// samples it got.
 pub fn synthesize_frames(
+    synth: &mut Synthesizer,
+    glottis: &mut dyn Glottis,
+    vocal_tract: &mut VocalTract,
+    tds_model: &mut TdsModel,
+    frames: &[Frame],
+    options: &Options,
+    sink: &mut dyn FnMut(&[f64]) -> ControlFlow<()>,
+) -> Stats {
+    if !options.fast_solver {
+        return synthesize_frames_with(synth, glottis, vocal_tract, tds_model, frames, options, sink);
+    }
+    let solver_type = tds_model.options.solver_type;
+    tds_model.options.solver_type = crate::tds::SolverType::LeavesFirst;
+    let stats = synthesize_frames_with(synth, glottis, vocal_tract, tds_model, frames, options, sink);
+    tds_model.options.solver_type = solver_type;
+    stats
+}
+
+/// The frames whose vocal tract is calculated: all of them, or with a geometry step n > 1 the
+/// first, every n-th after it, and the last.
+fn key_frames(num_frames: usize, geometry_step: usize) -> Vec<usize> {
+    let step = geometry_step.max(1);
+    let mut keys: Vec<usize> = (0..num_frames).step_by(step).collect();
+    if keys.last().is_some_and(|&k| k != num_frames - 1) {
+        keys.push(num_frames - 1);
+    }
+    keys
+}
+
+fn synthesize_frames_with(
     synth: &mut Synthesizer,
     glottis: &mut dyn Glottis,
     vocal_tract: &mut VocalTract,
@@ -301,9 +353,13 @@ pub fn synthesize_frames(
     if frames.is_empty() {
         return stats;
     }
+    // The geometry is that of the key frames (all frames, unless options.geometry_step > 1):
+    // the workers, the window, the guesses and the carried incisor position count in them.
+    let keys = key_frames(frames.len(), options.geometry_step);
+    let keys = &keys[..];
     let window = options.window.max(1);
-    let head = HEAD_FRAMES.min(frames.len());
-    let workers = (options.threads.max(1) - 1).min(frames.len() - head);
+    let head = HEAD_FRAMES.min(keys.len());
+    let workers = (options.threads.max(1) - 1).min(keys.len() - head);
     let shared = Shared {
         inner: Mutex::new(Inner {
             next: head,
@@ -328,9 +384,9 @@ pub fn synthesize_frames(
                 let _fail = FailOnPanic(shared);
                 let mut vt = template.clone();
                 let mut tube = Tube::new();
-                while let Some((k, guess)) = shared.claim(frames.len()) {
-                    let g = geometry(&mut vt, &mut tube, &frames[k].tract_params, guess);
-                    shared.publish(k, g);
+                while let Some((j, guess)) = shared.claim(keys.len()) {
+                    let g = geometry(&mut vt, &mut tube, &frames[keys[j]].tract_params, guess);
+                    shared.publish(j, g);
                 }
             });
         }
@@ -339,44 +395,84 @@ pub fn synthesize_frames(
         let mut main_tube = Tube::new();
         let mut part = Vec::new();
         let mut carry = vocal_tract.incisor_pos_cm;
-        // The last frame: its index, the incisor position carried into it, its tube, and whether
-        // the vocal tract holds its state.
+        // The last key frame taken: its number among the key frames, the incisor position
+        // carried into it, its tube, and whether the vocal tract holds its state.
         let mut last: Option<(usize, f64, Tube, bool)> = None;
+        // The key frame after `last`, taken early for the frames between the two.
+        let mut ahead: Option<Tube> = None;
+        let mut between = Tube::new();
+        // The next key frame to take.
+        let mut j = 0;
 
-        for (k, frame) in frames.iter().enumerate() {
+        // Takes key frame j in order: its tube and whether the vocal tract holds its state.
+        let mut take = |j: usize, carry: &mut f64, vocal_tract: &mut VocalTract, stats: &mut Stats| -> (f64, Tube, bool) {
+            let tract_params = &frames[keys[j]].tract_params;
             let mut g;
             let holds_state;
-            if k < head {
-                g = geometry(vocal_tract, &mut main_tube, &frame.tract_params, carry);
+            if j < head {
+                g = geometry(vocal_tract, &mut main_tube, tract_params, *carry);
                 stats.helped += 1;
                 holds_state = true;
             } else {
-                g = shared.take(k, frames, vocal_tract, &mut main_tube, &mut stats);
+                g = shared.take(j, frames, keys, vocal_tract, &mut main_tube, stats);
                 holds_state = !g.sets_incisor() && g.guess.to_bits() != carry.to_bits();
                 if holds_state {
-                    g = geometry(vocal_tract, &mut main_tube, &frame.tract_params, carry);
+                    g = geometry(vocal_tract, &mut main_tube, tract_params, *carry);
                     stats.recomputed += 1;
                 }
             }
-            let carried_in = carry;
-            carry = g.incisor;
-            shared.consumed(k, carry);
+            let carried_in = *carry;
+            *carry = g.incisor;
+            shared.consumed(j, *carry);
+            (carried_in, g.tube, holds_state)
+        };
+
+        for (k, frame) in frames.iter().enumerate() {
+            let tube: &Tube = if keys[j] == k {
+                // A key frame: its own tube (taken already for the frames before it, or now).
+                let (carried_in, tube, holds_state) = match ahead.take() {
+                    Some(tube) => {
+                        let (_, carried_in, _, holds_state) = last.take().unwrap();
+                        (carried_in, tube, holds_state)
+                    }
+                    None => take(j, &mut carry, vocal_tract, &mut stats),
+                };
+                last = Some((j, carried_in, tube, holds_state));
+                j += 1;
+                &last.as_ref().unwrap().2
+            } else {
+                // Between the key frames j - 1 and j: on the straight line between their tubes.
+                // (`last` is then key frame j - 1 with the state of key frame j.)
+                let left_tube = if ahead.is_none() {
+                    let (_, _, left_tube, _) = last.take().unwrap();
+                    let (carried_in, tube, holds_state) = take(j, &mut carry, vocal_tract, &mut stats);
+                    ahead = Some(tube);
+                    last = Some((j, carried_in, left_tube, holds_state));
+                    &last.as_ref().unwrap().2
+                } else {
+                    &last.as_ref().unwrap().2
+                };
+                let (a, b) = (keys[j - 1], keys[j]);
+                between.interpolate(left_tube, ahead.as_ref().unwrap(), (k - a) as f64 / (b - a) as f64);
+                stats.interpolated += 1;
+                &between
+            };
 
             part.clear();
-            synth.add_tube(glottis, tds_model, &frame.glottis_params, &g.tube, frame.num_samples, &mut part);
+            synth.add_tube(glottis, tds_model, &frame.glottis_params, tube, frame.num_samples, &mut part);
             stats.frames += 1;
-            last = Some((k, carried_in, g.tube, holds_state));
             if !part.is_empty() && sink(&part).is_break() {
                 break;
             }
         }
 
-        // Leave the vocal tract and the synthesizer's tube as add_tract() leaves them.
-        if let Some((k, carried_in, tube, holds_state)) = last {
+        // Leave the vocal tract and the synthesizer's tube as add_tract() leaves them (with a
+        // geometry step: as after the last key frame taken).
+        if let Some((j, carried_in, tube, holds_state)) = last {
             if !holds_state {
-                geometry(vocal_tract, &mut main_tube, &frames[k].tract_params, carried_in);
+                geometry(vocal_tract, &mut main_tube, &frames[keys[j]].tract_params, carried_in);
             }
-            synth.set_tract_tube(&tube);
+            synth.set_tract_tube(ahead.as_ref().unwrap_or(&tube));
         }
     });
     stats

@@ -307,9 +307,19 @@ pub fn chunk_frames(
     frames
 }
 
-/// How the synthesis uses its threads.
+/// How the synthesis uses its threads, and the two switches that give up the last bits of the
+/// samples for speed (both off unless the environment asks, see `vtl::parallel::Options` and
+/// LISTEN.md): `TRACT_GEOMETRY_STEP=2` calculates the vocal tract for every second frame only,
+/// `TRACT_FAST_SOLVER=1` solves the acoustics' equations in another order.
 pub fn parallel_options(threads: usize) -> parallel::Options {
-    parallel::Options::threads(threads)
+    let mut o = parallel::Options::threads(threads);
+    if let Some(n) = std::env::var("TRACT_GEOMETRY_STEP").ok().and_then(|s| s.trim().parse::<usize>().ok()) {
+        o.geometry_step = n.clamp(1, 8);
+    }
+    if let Ok(s) = std::env::var("TRACT_FAST_SOLVER") {
+        o.fast_solver = !matches!(s.trim(), "" | "0" | "off" | "false");
+    }
+    o
 }
 
 /// Synthesises a plan, giving the samples to the sink in blocks as they are made. A second

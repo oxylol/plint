@@ -298,7 +298,7 @@ fn extreme_tracks() {
             for (guess, window) in [(Guess::Latest, 64), (Guess::Nothing, 64), (Guess::Latest, 1), (Guess::Latest, 3)] {
                 let mut v = jd3();
                 v.synthesis_reset();
-                let opts = Options { threads: t, window, guess };
+                let opts = Options { threads: t, window, guess, ..Options::threads(t) };
                 let mut got = Vec::new();
                 let k = v.selected_glottis;
                 let stats = parallel::synthesize_frames(

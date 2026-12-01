@@ -171,6 +171,10 @@ impl NormalDistribution {
 pub enum SolverType {
     SorGaussSeidel = 0,
     CholeskyFactorization = 1,
+    /// Plint's own, not in the C++ (and not counted in NUM_SOLVER_TYPES): the same equations
+    /// solved exactly too, but in another order, so the flows differ from Cholesky's in their
+    /// last bits (see LeavesFirst). About a tenth of the time of the Cholesky factorization.
+    LeavesFirst = 2,
 }
 
 impl SolverType {
@@ -337,6 +341,143 @@ fn row(f: impl Fn(usize) -> f64) -> Row {
     r
 }
 
+/// The plan of TdsModel::solve_equations_leaves_first() (Plint's own, not in the C++).
+///
+/// The network is a tree of tube sections, so its matrix can be factorized without the fill of
+/// the C++'s envelope (313 numbers below the diagonal for 97 currents, most of them from the
+/// side branches that come last in the numbering) and without its one long chain of divisions
+/// and roots, each waiting for the one before. Here the matrix A = -matrix is factorized as
+/// L D L' in rounds: each round eliminates currents that are coupled with at most two others and
+/// not with each other (the ends of the branches first, then every second current of what is
+/// left of a chain), so a round's eliminations do not wait for each other, and there are about
+/// ten rounds. One division per current (the reciprocal of its pivot), no roots.
+///
+/// The solution is that of the same equations, exact up to rounding like Cholesky's, but
+/// rounded in another order: NOT the same bits. factorization_matrix and solution_vector are
+/// not written.
+#[derive(Clone, Debug)]
+struct LeavesFirst {
+    /// The matrix elements below the diagonal that are not zero: (their place in `values`,
+    /// row, column). The diagonal of current i is values[i].
+    load: Vec<(u32, u8, u8)>,
+    /// The currents in the order of their elimination.
+    pivots: Vec<LeavesFirstPivot>,
+    /// For each pivot, the currents it is still coupled with when it is eliminated: (the
+    /// current, the place in `values` of its element in the pivot's column).
+    neighbours: Vec<(u8, u32)>,
+    /// For each pivot, the elements its elimination changes: (the place in `values`, and which
+    /// two of the pivot's neighbours the element couples).
+    updates: Vec<(u32, u8, u8)>,
+    /// The working matrix: the diagonal, the elements below it, and those that fill in.
+    values: Vec<f64>,
+}
+
+#[derive(Clone, Copy, Debug)]
+struct LeavesFirstPivot {
+    current: u8,
+    first_neighbour: u32,
+    num_neighbours: u8,
+    first_update: u32,
+    num_updates: u8,
+}
+
+impl LeavesFirst {
+    /// The most currents a pivot may be coupled with.
+    const MAX_NEIGHBOURS: usize = 8;
+
+    /// The plan for the matrix with the given couplings (adjacent[i]: the currents that share a
+    /// tube section with current i); None if a pivot would have more than MAX_NEIGHBOURS.
+    fn new(adjacent: &[Vec<usize>]) -> Option<LeavesFirst> {
+        use std::collections::{BTreeMap, BTreeSet};
+        let n = adjacent.len();
+        let mut adj: Vec<BTreeSet<usize>> =
+            adjacent.iter().enumerate().map(|(i, a)| a.iter().copied().filter(|&j| j != i).collect()).collect();
+
+        // The places of the elements: the diagonal first.
+        let mut place: BTreeMap<(usize, usize), u32> = BTreeMap::new();
+        let mut num_values = n as u32;
+        let mut load = Vec::new();
+        for i in 0..n {
+            for &j in adj[i].iter().filter(|&&j| j < i) {
+                place.insert((i, j), num_values);
+                load.push((num_values, i as u8, j as u8));
+                num_values += 1;
+            }
+        }
+        let mut place_of = |a: usize, b: usize| -> u32 {
+            let key = (a.max(b), a.min(b));
+            if a == b {
+                return a as u32;
+            }
+            *place.entry(key).or_insert_with(|| {
+                num_values += 1;
+                num_values - 1
+            })
+        };
+
+        let mut left: BTreeSet<usize> = (0..n).collect();
+        let mut pivots = Vec::with_capacity(n);
+        let mut neighbours = Vec::new();
+        let mut updates = Vec::new();
+
+        while !left.is_empty() {
+            // A round: currents coupled with at most two others (or else the least coupled
+            // one), none coupled with another of the round.
+            let least = left.iter().map(|&v| adj[v].len()).min().unwrap();
+            let limit = least.max(2);
+            let mut round: Vec<usize> = Vec::new();
+            for &v in left.iter() {
+                if (adj[v].len() <= limit) && round.iter().all(|u| !adj[v].contains(u)) {
+                    round.push(v);
+                    if least > 2 {
+                        break;
+                    }
+                }
+            }
+
+            for &p in &round {
+                let near: Vec<usize> = adj[p].iter().copied().collect();
+                if near.len() > LeavesFirst::MAX_NEIGHBOURS {
+                    return None;
+                }
+                let first_neighbour = neighbours.len() as u32;
+                let first_update = updates.len() as u32;
+                for &m in &near {
+                    neighbours.push((m as u8, place_of(m, p)));
+                }
+                for (a, &m) in near.iter().enumerate() {
+                    for (b, &k) in near.iter().enumerate().take(a + 1) {
+                        updates.push((place_of(m, k), a as u8, b as u8));
+                    }
+                }
+                if updates.len() - first_update as usize > u8::MAX as usize {
+                    return None;
+                }
+                pivots.push(LeavesFirstPivot {
+                    current: p as u8,
+                    first_neighbour,
+                    num_neighbours: near.len() as u8,
+                    first_update,
+                    num_updates: (updates.len() - first_update as usize) as u8,
+                });
+
+                // The pivot leaves; its neighbours are coupled with each other from now on.
+                left.remove(&p);
+                for &m in &near {
+                    adj[m].remove(&p);
+                    for &k in &near {
+                        if k != m {
+                            adj[m].insert(k);
+                        }
+                    }
+                }
+            }
+        }
+
+        Some(LeavesFirst { load, pivots, neighbours, updates, values: vec![0.0; num_values as usize] })
+    }
+}
+
 /// The network components of a tube section that prepare_time_step() makes from its geometry
 /// and walls alone, kept with what they were made from (Plint's own, not in the C++): half of
 /// the sections (trachea, nose, sinuses, piriform fossa) are the same in every time step, and
@@ -433,6 +574,8 @@ pub struct TdsModel {
     random_number_generator: Mt19937,
     /// See SectionComponents.
     section_components: [SectionComponents; NUM_SECTIONS],
+    /// The plan of solve_equations_leaves_first(), made when it is first used.
+    leaves_first: Option<Box<LeavesFirst>>,
 }
 
 impl Default for TdsModel {
@@ -539,6 +682,7 @@ impl TdsModel {
             tongue_tip_side_elevation: 0.0,
             random_number_generator: Mt19937::default(),
             section_components: [SectionComponents::default(); NUM_SECTIONS],
+            leaves_first: None,
         };
 
         let tube = Tube::new();
@@ -572,6 +716,7 @@ impl TdsModel {
     // ************************************************************************
 
     pub fn init_model(&mut self) {
+        self.leaves_first = None;
         self.sor_iterations = 0;
         self.time_step = 1.0 / SAMPLING_RATE as f64;
 
@@ -1044,10 +1189,10 @@ impl TdsModel {
         // Calculation of the matrix coefficients.
         self.calc_matrix();
 
-        if self.options.solver_type == SolverType::CholeskyFactorization {
-            self.solve_equations_cholesky();
-        } else {
-            self.solve_equations_sor(matrix_file_name);
+        match self.options.solver_type {
+            SolverType::CholeskyFactorization => self.solve_equations_cholesky(),
+            SolverType::SorGaussSeidel => self.solve_equations_sor(matrix_file_name),
+            SolverType::LeavesFirst => self.solve_equations_leaves_first(),
         }
 
         // Recalculate all currents, pressures and their derivatives.
@@ -2420,6 +2565,89 @@ impl TdsModel {
             }
             sol[k] = x;
             flow[k] = x / fm[k][k];
+        }
+    }
+
+    /// Solves the linear system of equations by eliminating the currents from the ends of the
+    /// branches inwards (SolverType::LeavesFirst, Plint's own: see LeavesFirst). The flows are
+    /// the solution of the same equations as with the Cholesky factorization, to its accuracy,
+    /// but not to its last bits.
+    pub fn solve_equations_leaves_first(&mut self) {
+        const N: usize = NUM_BRANCH_CURRENTS;
+
+        if self.leaves_first.is_none() {
+            // The couplings, as init_model() marks them.
+            let mut adjacent: Vec<Vec<usize>> = vec![Vec::new(); N];
+            for (i, a) in adjacent.iter_mut().enumerate() {
+                let bc = &self.branch_current[i];
+                for section in [bc.source_section, bc.target_section] {
+                    if section != -1 {
+                        let ts = &self.tube_section[section as usize];
+                        for c in [ts.current_in, ts.current_out[0], ts.current_out[1]] {
+                            if (c != -1) && !a.contains(&(c as usize)) {
+                                a.push(c as usize);
+                            }
+                        }
+                    }
+                }
+            }
+            self.leaves_first = LeavesFirst::new(&adjacent).map(Box::new);
+        }
+        let Some(plan) = self.leaves_first.as_deref_mut() else {
+            // No plan for this network (it has none of ours): the C++'s way.
+            self.solve_equations_cholesky();
+            return;
+        };
+
+        // A = -matrix, b = -solution_vector.
+        let matrix = &*self.matrix;
+        let values = &mut plan.values[..];
+        let mut rhs = [0.0; N];
+        let mut reciprocal = [0.0; N];
+        values[N..].fill(0.0);
+        for i in 0..N {
+            values[i] = -matrix[i][i];
+            rhs[i] = -self.solution_vector[i];
+        }
+        for &(place, i, j) in &plan.load {
+            values[place as usize] = -matrix[i as usize][j as usize];
+        }
+
+        // The elimination, with the forward substitution.
+        for pivot in &plan.pivots {
+            let p = pivot.current as usize;
+            let near = &plan.neighbours[pivot.first_neighbour as usize..][..pivot.num_neighbours as usize];
+            let updates = &plan.updates[pivot.first_update as usize..][..pivot.num_updates as usize];
+
+            let r = 1.0 / values[p];
+            reciprocal[p] = r;
+
+            let mut column = [0.0; LeavesFirst::MAX_NEIGHBOURS];
+            let mut factor = [0.0; LeavesFirst::MAX_NEIGHBOURS];
+            for (k, &(_, place)) in near.iter().enumerate() {
+                column[k] = values[place as usize];
+                factor[k] = column[k] * r;
+            }
+            for &(place, a, b) in updates {
+                values[place as usize] -= factor[a as usize] * column[b as usize];
+            }
+            let rhs_p = rhs[p];
+            for (k, &(m, place)) in near.iter().enumerate() {
+                values[place as usize] = factor[k];
+                rhs[m as usize] -= factor[k] * rhs_p;
+            }
+        }
+
+        // Backward substitution.
+        let flow = &mut self.flow_vector;
+        for pivot in plan.pivots.iter().rev() {
+            let p = pivot.current as usize;
+            let near = &plan.neighbours[pivot.first_neighbour as usize..][..pivot.num_neighbours as usize];
+            let mut x = rhs[p] * reciprocal[p];
+            for &(m, place) in near {
+                x -= values[place as usize] * flow[m as usize];
+            }
+            flow[p] = x;
         }
     }
 
