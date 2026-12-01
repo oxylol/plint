@@ -11,7 +11,9 @@ renders of the same lines, so the vowel shapes can be fitted to his vowels (SHAP
    vowels.py table   tokens.tsv [--min-weight W]             per vowel class: medians, spread, counts
    vowels.py pair    his.tsv tract.tsv                       his vowels against Tract's, token by token
    vowels.py times   warped.tsv plan.tsv                     how far warped vowel times are from the true ones
-   vowels.py targets his.tsv tract.tsv tube.tsv [--min-pairs 6] [--max-se 0.35] [--pull 1]
+   vowels.py targets his.tsv tract.tsv tube.tsv [--pull 1] [--pull3 1] [--pull4 1]
+                     [--again his2.tsv,tract2.tsv,tube2.tsv]
+                     [--min-pairs 6] [--max-se 0.35]
                                                              the fit's targets (sources/ultron-vowel-targets.tsv)
    vowels.py apart   new.tsv old.tsv                         how far apart the vowels are in two tables of shapes
                                                              (targets, or `fit_shapes --tube`)
@@ -24,16 +26,18 @@ taken off), and the plan's phone times are carried over. With --words the recogn
 a vowel whose middle is outside its word as the recogniser timed it is left out ("off").
 
 Formants: Burg LPC as Praat's "To Formant (burg)" does it (resampled to twice the ceiling,
-pre-emphasis from 50 Hz, Gaussian window of 25 ms, two poles a formant), at three ceilings
-(4500, 5000, 5500 Hz; five formants below each); per frame the poles with a bandwidth under
-700 Hz, in order; per token the median over the frames of the middle 30% of the vowel (for a
-diphthong 12-28% and 72-88%), then the median of the three ceilings.
+pre-emphasis from 50 Hz, Gaussian window of 25 ms), with six pole pairs (the clone's upper
+formants are weak, and five pairs lose them), at three ceilings (4500, 5000, 5500 Hz); per
+frame the poles with a bandwidth under 700 Hz, named F1-F4 by range and distance
+(name_formants); per token the median over the frames of the middle 30% of the vowel (for a
+diphthong 12-28% and 72-88%), then the median of the three ceilings. F3 and F4 may be missing.
 
 Weights (the cleanest count most): the carrier words ("Say beat again.") 3, a word of one
 syllable that is not a function word 2, other words 1, function words 0.5. Left out of the
 tables: a vowel shorter than 50 ms, one before /ɹ/ or a dark /l/ in its word (coloured by it),
-one where the voice is not voiced for 60% of the measured stretch, one where fewer than four
-formants were found, and one the recogniser puts elsewhere.
+one where the voice is not voiced for 60% of the measured stretch, one without an F1 or F2, a
+monophthong whose F1 or F2 moves more than a Bark over the measured stretch, and one the
+recogniser puts elsewhere.
 
 Run with the recogniser's venv: /mnt/storage/plint/tract/asr/.venv/bin/python."""
 import sys, os, re, json, wave, subprocess
@@ -43,7 +47,6 @@ from scipy.signal import resample_poly
 
 VOWELS = ['IY', 'IH', 'EY', 'EH', 'AE', 'AA', 'AO', 'OW', 'UH', 'UW', 'AH', 'AX', 'ER', 'AXR', 'AY', 'AW', 'OY']
 DIPHTHONGS = {'EY', 'OW', 'AY', 'AW', 'OY'}
-VOICELESS = {'P', 'T', 'K', 'F', 'S', 'SH', 'TH', 'CH', 'HH', 'Q'}
 FUNCTION = set('''a an the of to and or but in on at for from with by as is are was were be been am it its
 it's i you he she we they me my your his her our their them us that this these those there then than so
 if not no do does did have has had will would can could shall should may might must what which who whom
@@ -487,7 +490,8 @@ def read_tokens(path):
 
 
 # A monophthong whose F1 or F2 moves more than this (Bark) over the measured stretch is on its
-# way somewhere: not its middle.
+# way somewhere: not its middle. (It also drops a vowel whose F1 is so low that it hops between
+# two harmonics from frame to frame: most of Tract's /i/ and /u/ once their F1 is under 300 Hz.)
 MAX_MOVE = 1.0
 
 
@@ -631,24 +635,32 @@ def read_tube(path):
     return out
 
 
-def cmd_targets(his_path, tract_path, tube_path, min_pairs, max_se, pull):
+def cmd_targets(his_path, tract_path, tube_path, again, min_pairs, max_se, pull, pull3, pull4):
     """The targets of the fit, from his vowels against Tract's own (the same lines, the same
     ruler). For each shape: the tube Tract spoke with (tube.tsv: `fit_shapes --tube`, with the
-    character's length scale) moved by the difference his - Tract in Bark, F1-F3. That
+    character's length scale) moved by the difference his - Tract in Bark, F1-F4. That
     difference is the vowel's own where it is solid (at least --min-pairs pairs with that
     formant and a standard error of at most --max-se Bark: "measured"), else what his average
     does to a vowel there ("ratio"): a straight line per formant, his Bark against Tract's,
     through the solid vowels (his vowels are not only lower, they lie closer together, so one
-    ratio for all would be wrong for most). --pull says how much of his own pattern is taken:
-    every vowel is moved by the mean difference in full (what all his vowels share: the colour
-    of the voice) and by --pull times the rest (what moves his vowels against each other, and
-    closer together); 1 is all the way to his vowels, 0 keeps the vowels as far apart as they
-    were."""
+    ratio for all would be wrong for most).
+
+    --pull says how far to go: every vowel's F1 and F2 are moved that share of the way from
+    the tube to his vowel (in Bark; 1 is all the way); F3 by --pull3 and F4 by --pull4 (each
+    the one before it when not given; --pull4 0 leaves F4 out of the targets).
+
+    A second round, --again his2.tsv,tract2.tsv,tube2.tsv: the same three for the render made
+    with the shapes fitted to the first targets. The tube's formants are those of a glottis a
+    little open; the character's glottis is more open, and how much that lifts F1 differs from
+    shape to shape, so a new shape's audio can miss what its tube promised. The audio wanted is
+    Tract's first audio moved the share --pull of the way to his; a vowel whose second audio is
+    more than 0.3 Bark from that in F1 or F2 (solid pairs) gets new targets: the second tube
+    moved by what is left to go, at most half a Bark a formant."""
     res = pairs(his_path, tract_path)
     tube = read_tube(tube_path)
     solid = lambda s, k: s is not None and s['nk'][k] >= min_pairs and s['se'][k] <= max_se
     line = []
-    for k in range(3):
+    for k in range(4):
         ss = [s for s in res.values() if solid(s, k)]
         W = np.array([s['w'] for s in ss])
         zt = np.array([bark(s['tract'][k]) for s in ss])
@@ -658,29 +670,47 @@ def cmd_targets(his_path, tract_path, tube_path, min_pairs, max_se, pull):
         line.append((float(np.sum(W * d) / W.sum()), slope, float(zm), float(zt.min()), float(zt.max())))
     # the line is not followed beyond the vowels it was drawn through
     average = lambda k, z: line[k][0] + line[k][1] * (min(max(z, line[k][3]), line[k][4]) - line[k][2])
-    print('# The targets of the Ultron shapes (speaker/ultron.speaker): made by tools/vowels.py targets from')
-    print('# the pairs of sources/ultron-clone-vowels.tsv; SHAPES.md says how. F4 0: not a target.')
-    print(f'# "measured": the tube Tract spoke with, moved by his - Tract of that vowel and formant (at least {min_pairs} pairs,')
-    print(f'# standard error at most {max_se:g} Bark); "ratio": moved by his average, a line through the measured ones:')
-    for k in range(3):
+    q = [pull, pull, pull3, pull4]
+    print('# The targets of the Ultron fit (speaker/ultron-all.speaker): made by tools/vowels.py targets from the')
+    print('# pairs of sources/ultron-clone-pairs.tsv; SHAPES.md says how. F1-F4 in Hz; F4 0: not a target.')
+    print(f'# Each is the tube Tract spoke with (speaker/tract.speaker, 6% longer) moved toward his vowel: by {q[0]:g} of')
+    print(f'# his - Tract (Bark) in F1 and F2, {q[2]:g} in F3, {q[3]:g} in F4. "measured": his - Tract is that vowel\'s and')
+    print(f'# formant\'s own (at least {min_pairs} pairs, standard error at most {max_se:g} Bark); "ratio": his average there, a')
+    print('# line through the measured ones:')
+    for k in range(4):
         print(f'#   F{k + 1}: his - Tract = {line[k][0]:+.3f} {line[k][1]:+.3f} x (Tract - {line[k][2]:.2f}) Bark'
               f' (at {hz(line[k][2]):.0f} Hz he is at {hz(line[k][2] + line[k][0]):.0f}; his spread is {100 * (1 + line[k][1]):.0f}% of Tract\'s)')
-    print(f'# The mean difference of each formant in full, the rest of each difference times {pull:g} (--pull).')
+    res2 = tube2 = None
+    if again:
+        his2, tract2, tube2_path = again.split(',')
+        res2, tube2 = pairs(his2, tract2), read_tube(tube2_path)
+        print('# "second round": the audio of the shape fitted to the first target was more than 0.3 Bark (F1 or F2) from')
+        print('# the audio wanted; the target is that shape\'s tube moved by what was left to go (at most 0.5 Bark a formant).')
     print('# shape\tF1\tF2\tF3\tF4\tbasis\tnote')
     for c, shape in SHAPE_OF.items():
         s = res.get(c)
-        own = [solid(s, k) for k in range(3)]
+        own = [solid(s, k) for k in range(4)]
         # the line is read at Tract's audio where there is one, else at the tube
-        at = [bark(s['tract'][k]) if s is not None and s['nk'][k] else bark(tube[shape][k]) for k in range(3)]
-        d = [s['d'][k] if own[k] else average(k, at[k]) for k in range(3)]
-        m = [f'F{k + 1}' for k in range(3) if own[k]]
-        r = [f'F{k + 1}' for k in range(3) if not own[k]]
+        at = [bark(s['tract'][k]) if s is not None and s['nk'][k] else bark(tube[shape][k]) for k in range(4)]
+        d = [s['d'][k] if own[k] else average(k, at[k]) for k in range(4)]
+        used = [k for k in range(4) if q[k] > 0]
+        m = [f'F{k + 1}' for k in used if own[k]]
+        r = [f'F{k + 1}' for k in used if not own[k]]
         basis = 'measured' if not r else ('ratio' if not m else f"measured {' '.join(m)}, ratio {' '.join(r)}")
         note = 'no pairs' if s is None else (
-            f"{s['n']} pairs ({s['nk'][2]} with F3), his - Tract {s['d'][0]:+.2f} {s['d'][1]:+.2f} {s['d'][2]:+.2f} Bark "
-            f"(SE {s['se'][0]:.2f} {s['se'][1]:.2f} {s['se'][2]:.2f})")
-        t = [hz(bark(tube[shape][k]) + line[k][0] + pull * (d[k] - line[k][0])) for k in range(3)]
-        print(f"{shape}\t{t[0]:.0f}\t{t[1]:.0f}\t{t[2]:.0f}\t0\t{basis}\t{note}")
+            f"{s['n']} pairs ({s['nk'][2]} with F3), his - Tract " + ' '.join(f'{x:+.2f}' for x in s['d']) + ' Bark (SE '
+            + ' '.join(f'{x:.2f}' for x in s['se']) + ')')
+        # from where the shapes started, the share of the way to his vowel
+        t = [hz(bark(tube[shape][k]) + q[k] * d[k]) if q[k] > 0 else 0.0 for k in range(4)]
+        s2 = res2.get(c) if res2 else None
+        if s2 is not None:
+            # what is left to go: (his - second audio) - (1 - share) x (his - first audio)
+            left = [s2['d'][k] - (1 - q[k]) * d[k] if solid(s2, k) and q[k] > 0 else 0.0 for k in range(4)]
+            if max(abs(left[0]), abs(left[1])) > 0.3:
+                t = [hz(bark(tube2[shape][k]) + min(max(left[k], -0.5), 0.5)) if q[k] > 0 else 0.0 for k in range(4)]
+                basis += ', second round'
+                note += '; second round: ' + f"{s2['n']} pairs, left to go " + ' '.join(f'{x:+.2f}' for x in left) + ' Bark'
+        print(f"{shape}\t{t[0]:.0f}\t{t[1]:.0f}\t{t[2]:.0f}\t{t[3]:.0f}\t{basis}\t{note}")
 
 
 MONOPHTHONGS = ['en-IY', 'en-IH', 'en-EH', 'en-AE', 'en-AA', 'en-AO', 'en-UH', 'en-UW', 'en-AH', 'en-AX', 'en-ER']
@@ -763,8 +793,9 @@ def main(argv):
     elif cmd == 'apart':
         cmd_apart(pos[0], pos[1])
     elif cmd == 'targets':
-        cmd_targets(pos[0], pos[1], pos[2], int(opt.get('min-pairs', 6)), float(opt.get('max-se', 0.35)),
-                    float(opt.get('pull', 1)))
+        cmd_targets(pos[0], pos[1], pos[2], opt.get('again'), int(opt.get('min-pairs', 6)), float(opt.get('max-se', 0.35)),
+                    float(opt.get('pull', 1)), float(opt.get('pull3', opt.get('pull', 1))),
+                    float(opt.get('pull4', opt.get('pull3', opt.get('pull', 1)))))
     else:
         print(__doc__)
 
