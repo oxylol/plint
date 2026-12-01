@@ -26,7 +26,7 @@ fn peak(x: &[f64]) -> f64 {
 fn the_voice_is_send_and_sync_and_loads() {
     fn is<T: Send + Sync>() {}
     is::<Voice>();
-    assert!(Voice::default_speaker().ends_with("speaker/tract.speaker") || std::env::var_os("TRACT_SPEAKER").is_some());
+    assert!(Voice::default_speaker().ends_with("speaker/ultron.speaker") || std::env::var_os("TRACT_SPEAKER").is_some());
     let e = Voice::load(std::path::Path::new("/nonexistent.speaker")).err().unwrap();
     assert!(e.contains("no such speaker file"), "{e}");
     let jd3 = std::path::PathBuf::from(voice::jd3_speaker_path());

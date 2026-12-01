@@ -21,6 +21,8 @@ cost, source of each shape); `speaker/audio.tsv` the audio check's.
 There are two speaker files. `speaker/tract.speaker` is the average American man of the
 published data: everything down to "Ultron's vowels" is about it. `speaker/ultron.speaker` is the
 same with the 21 vowels fitted again, part of the way to the actor's own: "Ultron's vowels" below.
+The voice speaks with `ultron.speaker` (`Voice::default_speaker()`, and what `build.sh` copies
+to `deploy/`); `TRACT_SPEAKER` or `say --speaker` picks the other.
 
 ## Vowels
 

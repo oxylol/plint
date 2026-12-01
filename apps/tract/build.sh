@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Plint · build Tract's server on the host and put it where the `tract` stack runs it: deploy/tract-serve
 # and deploy/tract.speaker (the speaker file is copied too, so a new fit of the shapes is heard only after
-# the next build). Needs rustup's Rust (~/.cargo); the cargo in /usr/bin is too old.
+# the next build; it is crates/voice/speaker/ultron.speaker, the vowels half of the way to the actor's own). Needs rustup's Rust (~/.cargo); the cargo in /usr/bin is too old.
 #   apps/tract/build.sh && plint restart tract
 # TRACT_ENGINE=standin builds the stand-in voice (a hum on the planned pitch) instead of the real one.
 set -euo pipefail
@@ -14,6 +14,6 @@ engine="${TRACT_ENGINE:-voice}"
 mkdir -p deploy
 install -m 0755 "$CARGO_TARGET_DIR/release/tract-serve" deploy/tract-serve.new
 mv deploy/tract-serve.new deploy/tract-serve
-install -m 0644 crates/voice/speaker/tract.speaker deploy/tract.speaker.new
+install -m 0644 crates/voice/speaker/ultron.speaker deploy/tract.speaker.new
 mv deploy/tract.speaker.new deploy/tract.speaker
 echo "built: deploy/tract-serve (voice: $engine) and deploy/tract.speaker"

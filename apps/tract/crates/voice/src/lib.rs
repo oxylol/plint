@@ -234,11 +234,13 @@ impl Voice {
         })
     }
 
-    /// The speaker file to use: `TRACT_SPEAKER`, else this crate's `speaker/tract.speaker`.
+    /// The speaker file to use: `TRACT_SPEAKER`, else this crate's `speaker/ultron.speaker` (the
+    /// vowels half of the way to the actor's own, SHAPES.md; `speaker/tract.speaker` has the
+    /// average man's).
     pub fn default_speaker() -> PathBuf {
         match std::env::var_os("TRACT_SPEAKER") {
             Some(p) if !p.is_empty() => PathBuf::from(p),
-            _ => PathBuf::from(tract_speaker_path()),
+            _ => PathBuf::from(targets::Fit::Ultron.speaker_path()),
         }
     }
 
