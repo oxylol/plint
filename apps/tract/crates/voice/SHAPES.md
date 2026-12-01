@@ -18,6 +18,10 @@ CARGO_TARGET_DIR=/mnt/storage/plint/tract/target-shapes ~/.cargo/bin/cargo run -
 `speaker/fit.tsv` is the fit's report (target, fitted, errors, narrowest section, lip opening,
 cost, source of each shape); `speaker/audio.tsv` the audio check's.
 
+There are two speaker files. `speaker/tract.speaker` is the average American man of the
+published data: everything down to "Ultron's vowels" is about it. `speaker/ultron.speaker` is the
+same with the 21 vowels fitted again, part of the way to the actor's own: "Ultron's vowels" below.
+
 ## Vowels
 
 The tube's formants as fitted (glottis 0.025 cm²), the same tube with the glottis closed, and the
@@ -266,6 +270,215 @@ German /j ç/, a fricative's narrowing), and American /l/, which is darker than 
 the onset (Espy-Wilson's prevocalic F2 ≈ 1000 Hz for men against 1450–1900 Hz for JD3's
 `tt-alveolar-lateral`). Nothing new is needed for stops, fricatives, nasals, /h/, the flap and the
 glottal stop: they are gestures and glottal shapes JD3 has.
+
+## Ultron's vowels (`speaker/ultron.speaker`, `speaker/ultron-all.speaker`)
+
+Filip, 2026-12-01, on what is least like Ultron: "the voice: not his timbre, another man's
+voice". His target is the clone of the actor (a neural voice on his PC, made from the film's
+clips), which spoke 94 lines for this (`/mnt/storage/plint/tract/clone`, 298 s). So the clone's
+vowels were measured one by one and the 21 vowel shapes fitted again to them, for the throat as
+the character speaks with it (6% longer, `Fit::Ultron`). Two files came of it:
+
+- `speaker/ultron-all.speaker`: the vowels fitted to his, all the way. Its audio has his vowels,
+  and the recogniser loses the words (below).
+- `speaker/ultron.speaker`: every vowel half of the way from the men's shape to that one,
+  parameter by parameter (`targets::ULTRON_SHARE`). The file to speak with.
+
+JD3 and the five consonants are the same shapes in all three files: the consonants' variants are
+built on JD3's own /a i u/, not on the English vowels, so nothing in them hangs on this fit;
+they sound 6% lower through the longer throat, as before.
+
+```
+… fit_shapes -- --fit ultron --threads 2    # the 21 vowels (35 min on 2 threads): ultron-all.speaker,
+                                            # ultron-fit.tsv, and ultron.speaker half of the way
+… fit_shapes -- --fit ultron --tube FILE.speaker     # the tube's formants of a file's new shapes, 6% longer
+… fit_shapes -- --blend A.speaker,B.speaker,0.25 --out C.speaker   # vowels a share of the way, no fit
+```
+
+### Measuring a voice's vowels (`tools/vowels.py`)
+
+- **Where each vowel is.** The phones of a line come from Tract's front end (`say --plan`). In
+  Tract's own render their times are the plan's. In the clone, the audio is warped onto Tract's
+  render of the same line (dynamic time warping of mel cepstra and level, each voice's mean
+  cepstrum taken off) and the plan's times are carried over; a vowel whose middle then lies
+  outside its word as the recogniser timed it is dropped. The recogniser's word times alone,
+  shared out by the planned durations, were tried first and were too coarse.
+- **The ruler.** Burg LPC as Praat does it, with six pole pairs (the clone's upper formants are
+  weak: with five, F2 of its back vowels and F3 of its front ones go missing), at three ceilings
+  (4.5, 5, 5.5 kHz); F1-F4 named from the poles by range and distance; the median over the
+  middle 30% of the vowel (12-28% and 72-88% of a diphthong), then over the ceilings.
+- **Left out:** vowels under 50 ms, before /ɹ/ or dark /l/, not voiced, without an F1 or F2,
+  placed elsewhere by the recogniser, or whose F1 or F2 moves more than 1 Bark over the measured
+  stretch (on its way, not at its middle). Of the clone's 1029 vowel points 570 are used.
+- **Weights:** carrier words ("Say beat again.") 3, content words of one syllable 2, others 1,
+  function words 0.5.
+- **Does it recover Tract's own vowels?** On Tract's render of the 94 lines as the fitted
+  speaker (`--character plain`), against the tube's formants of each shape: the audio differs by
+  2.9% in F1, 3.9% in F2 and 1.2% in F3 on average (it is the higher one, by about 2% and 3% in
+  F1 and F2), and 56 of the 63 values are within 5%. The seven outside are F2 of back vowels and
+  glides next to other sounds (/oʊ/ start +12.6%, end +6.6%, /aʊ/ end +8.7%, /ʌ/ +7.0%, /aɪ/
+  start +6.8%), F1 of /ʊ/ (+6.8%, 8 tokens) and of /aʊ/'s end (+5.1%): running speech, not the
+  ruler. The warping, where the truth is known (Tract as Ultron at 85% of the pace, placed from
+  Tract plain): vowel middles off by 3 ms (median), 90% within 6 ms. That is an easy case. On
+  the clone it cannot be checked that way, and by eye it is worse: in "Say rat again" the vowel
+  was placed 80 ms early.
+- **The character moves F1.** The same lines as Ultron (the longer tube, the soft voice) against
+  the tube with its length scale: the audio's F1 is 9% higher on average (/ɑ/ +18%, /ɔ/ +21%,
+  /ʊ/ +17%) and F2 6%; as the plain speaker it is 2% and 3%. The character's open glottis lifts
+  the first formant, most where it is high, and by a different amount for each shape. That part
+  of the gap to the clone's low F1 is not in the shapes, and the tube the fit looks at (glottis
+  0.025 cm²) does not see it.
+
+### His vowels
+
+The clone's vowels (`sources/ultron-clone-vowels.tsv`), and against Tract as Ultron on the same
+lines, token by token (`sources/ultron-clone-pairs.tsv`). Hz; spread is the quartile range of
+the tokens in Bark; SE the standard error of the median difference.
+
+| vowel | his F1 F2 F3 F4 | spread F1 F2 F3 | tokens (with F3; clean) | clean tokens alone | Tract, same lines | his − Tract, Bark (SE) | pairs | how sure |
+|---|---|---|---|---|---|---|---|---|
+| i | 317 2040 2432 3626 | 0.84 0.69 0.59 | 34 (28; 10) | 282 2055 2407 (10) | 352 2243 2736 | -0.55 (0.25) -0.40 (0.13) -0.57 (0.13) | 29 | solid |
+| ɪ | 364 1422 2355 3355 | 0.64 1.08 0.36 | 49 (49; 7) | 376 1489 2326 (7) | 437 1963 2635 | -0.63 (0.10) -1.88 (0.13) -0.66 (0.05) | 46 | solid |
+| eɪ (start) | 429 1699 2381 3385 | 0.64 0.77 0.33 | 51 (51; 18) | 462 1684 2370 (18) | 474 1947 2613 | -0.43 (0.08) -0.92 (0.11) -0.62 (0.05) | 51 | solid |
+| eɪ (end) | 360 1913 2250 3431 | 0.69 0.75 0.57 | 50 (43; 17) | 383 1903 2248 (17) | 393 2042 2603 | -0.35 (0.12) -0.43 (0.11) -0.85 (0.10) | 50 | solid |
+| ɛ | 540 1491 2443 3301 | 0.48 0.70 0.33 | 31 (31; 13) | 544 1437 2468 (13) | 605 1758 2589 | -0.48 (0.09) -1.16 (0.14) -0.37 (0.06) | 31 | solid |
+| æ | 664 1463 2364 3303 | 0.65 0.72 0.27 | 11 (11; 4) | 678 1379 2327 (4) | 617 1923 2546 | +0.41 (0.22) -1.84 (0.27) -0.44 (0.09) | 11 | solid |
+| ɑ | 601 1130 2362 3190 | 0.70 0.66 0.96 | 10 (10; 2) | 635 1082 2114 (2) | 844 1368 2381 | -1.74 (0.29) -1.19 (0.24) -0.06 (0.31) | 10 | solid |
+| ɔ | 547 1004 2371 3001 | 0.31 0.27 0.40 | 3 (3; 1) | 547 983 2446 (1) | 766 1051 2353 | -1.85 (0.21) -0.27 (0.40) +0.06 (0.24) | 3 | thin: F1 F2 F3 (few tokens) |
+| oʊ (start) | 439 1087 2277 3060 | 1.20 0.97 0.75 | 23 (23; 12) | 442 1089 2282 (12) | 546 1075 2361 | -0.88 (0.19) +0.10 (0.24) -0.24 (0.11) | 23 | solid |
+| oʊ (end) | 344 982 2157 3214 | 0.91 1.48 0.31 | 25 (25; 13) | 344 1006 2143 (13) | 397 920 2389 | -0.57 (0.35) +0.07 (0.25) -0.71 (0.07) | 25 | solid |
+| ʊ | 361 1126 2231 3100 | 0.19 0.79 0.87 | 5 (5; 4) | 361 1102 2271 (4) | 533 1135 2378 | -1.51 (0.16) -0.08 (0.44) -0.44 (0.39) | 5 | thin: F1 F2 F3 (few tokens) |
+| u | 293 1149 2116 3208 | 0.74 0.77 0.32 | 19 (19; 8) | 298 1155 2126 (8) | 313 947 2273 | +0.24 (0.41) +0.90 (0.20) -0.42 (0.15) | 6 | thin: F1 (spread) |
+| ʌ | 509 1180 2290 3171 | 0.73 1.04 0.68 | 10 (10; 8) | 504 1211 2291 (8) | 664 1236 2439 | -1.18 (0.20) -0.20 (0.37) -0.46 (0.20) | 10 | thin: F2 (spread) |
+| ə | 364 1281 2340 3254 | 0.57 1.01 0.62 | 107 (106; 0) | - | 503 1429 2444 | -1.29 (0.07) -0.63 (0.09) -0.25 (0.05) | 104 | solid |
+| ɝ ɚ | 365 1212 1757 3146 | 0.24 0.44 1.42 | 29 (29; 9) | 364 1211 1788 (9) | 462 1404 1713 | -0.90 (0.08) -0.99 (0.12) +0.10 (0.32) | 29 | solid |
+| aɪ (start) | 575 1199 2369 3225 | 0.93 0.96 0.50 | 39 (39; 13) | 567 1171 2367 (13) | 750 1378 2412 | -1.30 (0.16) -0.91 (0.19) -0.12 (0.07) | 39 | solid |
+| aɪ (end) | 438 1607 2258 3274 | 1.29 1.72 0.55 | 45 (44; 13) | 404 1607 2256 (13) | 423 2040 2593 | +0.09 (0.23) -1.41 (0.19) -0.97 (0.08) | 45 | solid |
+| aʊ (start) | 651 1339 2400 3219 | 0.46 1.05 0.45 | 10 (10; 4) | 657 1388 2412 (4) | 752 1457 2394 | -0.79 (0.16) -0.53 (0.27) +0.02 (0.13) | 10 | solid |
+| aʊ (end) | 504 1061 2225 3061 | 0.67 0.51 0.43 | 11 (11; 4) | 515 1039 2216 (4) | 614 1271 2466 | -1.07 (0.19) -1.03 (0.16) -0.70 (0.09) | 11 | solid |
+| ɔɪ (start) | 398 849 2119 2897 | 0.34 0.97 0.22 | 4 (4; 3) | 395 820 2127 (3) | 555 983 2650 | -1.33 (0.16) -0.79 (0.43) -1.49 (0.11) | 4 | thin: F1 F2 F3 (few tokens) |
+| ɔɪ (end) | 425 1470 2110 3071 | 0.97 1.16 0.19 | 4 (4; 3) | 424 1506 2117 (3) | 367 1941 2630 | +0.57 (0.50) -1.83 (0.56) -1.38 (0.12) | 4 | thin: F1 F2 F3 (few tokens) |
+
+A vowel is "solid" with at least 6 pairs and a standard error of at most 0.35 Bark in each of
+F1-F3. By eye in the carrier words (formant tracks every 20 ms, no warping): /ɪ/ in "bit" and
+"thin" 400/1500/2300, /ɛ/ in "wet" 570/1480, /ʌ/ in "cut" 600/1350, /ɑ/ in "pot" 650/1100, /ɔ/
+in "dog" 570/1070, /u/ in "food" 265/1000, /ʊ/ in "book" 365/1070, /i/ in "beat" 270/2200: the
+table's values.
+
+What it says: his vowels are lower than the average man's, and they lie closer together. A line
+through the solid vowels, his against Tract's in Bark: where Tract's F1 is 505 Hz his is 429,
+F2 1625 against 1434, F3 2466 against 2293, and his spread is 76% of Tract's in F1, 81% in F2,
+71% in F3. The front vowels /ɪ ɛ æ/ have an F2 near 1450 Hz (the average man's 1800-2030): they
+are centralised; his back vowels' F2 is where Tract's is, his /u/ fronted (1150 Hz). His F3
+hardly moves between vowels (2110-2440 Hz), /ɝ/ apart. The recogniser understands the clone all
+the same: 3 errors in the 240 Harvard words, none in the 116 of the Ultron lines, 2 in the 292
+of the manner set, 20 of the 24 carrier words heard.
+
+### All the way to his vowels: the words go (`speaker/ultron-all.speaker`)
+
+Targets (`sources/ultron-vowel-targets.tsv`, by `vowels.py targets`): for each shape, the tube
+Tract spoke with (the men's shape, 6% longer) moved by his − Tract of that vowel, F1-F3. The
+difference is between two audios measured alike, so what the ruler, running speech and the
+character's glottis do to a vowel is in both and falls out. Where a vowel is not solid ("ratio"
+in the file: /ɔ ʊ ɔɪ/, F1 of /u/, F2 of /ʌ/), by his average there: the line above, not followed
+beyond the vowels it was drawn through. No F4: it was not measured well enough to aim at.
+
+The fit reached every target within 0.6% (`speaker/ultron-fit.tsv`), and the render with it,
+measured again, has his vowels: his − Tract is −0.07, 0.00, −0.15 Bark on average (before:
+−0.68, −0.80, −0.50), most vowels within 0.2 Bark (/ɪ/ 414/1487 against his 377/1419, /ɛ/
+534/1461 against 541/1438, /eɪ/ 414/1656 → 384/1865 against 416/1647 → 366/1885). One round
+lands the audio on him.
+
+And the recogniser no longer follows: 113 errors in the 240 Harvard words (before 40), 25 in
+the 116 of the Ultron lines (5), 5 of the 24 carrier words heard (9), 51 in the 292 of the
+manner set (25). "Again" is heard as "gun". His vowels sit that close together (in the tube all
+the way: /ɪ/ 0.9 Bark from /ə/, /ɑ/ 0.5 from /ʌ/), and the clone is understood because
+everything else in it is a person's; Tract's consonants and timing do not carry a word whose
+vowel is only half told apart.
+
+### Where it stopped: half of the way (`speaker/ultron.speaker`)
+
+How far can the vowels go before the words suffer? Files with the vowels a share of the way
+between the men's shapes and the all-the-way ones (`--blend`, no fit), the three listening sets
+with each (64 lines), the judge (`tools/judge.py`: likeness to the clone by speaker embedding,
+UTMOS's naturalness) on the same 64 lines:
+
+| vowels | of his − Tract in the tube's F1, F2, F3 | errors: Harvard (240), Ultron lines (116), carrier (72; words heard of 24) | all (428) | like the clone | natural |
+|---|---|---|---|---|---|
+| the men's (`tract.speaker`) | 0 | 40, 5, 32 (9) | 77 | 0.076 | 3.27 |
+| a quarter of the way | 0.13, 0.14, 0.26 | 43, 4, 39 (7) | 86 | 0.084 | 3.33 |
+| half of the way (`ultron.speaker`) | 0.32, 0.33, 0.58 | 48, 6, 38 (8) | 92 | 0.097 | 3.30 |
+| all the way (`ultron-all.speaker`) | 1, 1, 1 | 113, 25, 58 (5) | 196 | 0.103 | 2.87 |
+| a fit to a quarter in F1 and F2, F3 and F4 in full | 0.25, 0.25, 1 | 52, 5, 44 (6) | 101 | 0.070 | 3.13 |
+
+(Shapes mixed in their parameters do not move the formants in step: half of the way in the
+shapes is a third of the way in F1 and F2 and six tenths in F3.)
+
+On Harvard and the Ultron lines together (356 words; ULTRON.md: a change that should not matter
+moves these by up to 7): 45 before, 47 a quarter of the way, 54 half of the way, 138 all the
+way. Half of the way is at the edge of that noise, with nearly all of the likeness that all the
+way gets (0.097 of 0.103) and no loss in naturalness; so that is where it stopped. The last row
+is a fit of its own that was tried and dropped: F1 and F2 a quarter of the way, his F3 and F4 in
+full (the lead's finding that the embedding hears him in the fine shape of the spectrum up to
+3-5 kHz). Its tube was on target, but its audio's F1 came out higher than before (the new shapes
+let the character's open glottis lift F1 more: /ɪ/ 465 Hz against 437), F4 could not follow for
+the front vowels (4-12% under), and it lost words and likeness both.
+
+`speaker/ultron.speaker` as it speaks, on all 94 lines (before → after; the clone):
+
+| | before (`tract.speaker`) | after (`ultron.speaker`) | all the way (`ultron-all.speaker`) | the clone |
+|---|---|---|---|---|
+| vowels, his − Tract, mean over the vowels (Bark): F1, F2, F3 | −0.68, −0.80, −0.50 | −0.53, −0.52, −0.27 | −0.07, 0.00, −0.15 | 0 |
+| `timbre.py`, the 40 Ultron lines, medians over all voiced frames: F1 F2 F3 F4 (Hz) | 486 1496 2378 3346 | 468 1444 2383 3372 | 445 1393 2383 3508 | 361 1288 2243 3432 |
+| `timbre.py`, third-octave bands, RMS distance from the clone's | 3.24 dB | 3.44 dB | 3.52 dB | 0 |
+| `judge.py`, like the clone (94 lines; the actor's film clips against the clone: 0.68) | 0.075 | 0.097 | 0.103 | |
+| `judge.py`, natural (UTMOS, 1-5; the lead's figure for the clone: 2.1) | 3.23 | 3.25 | 2.79 | |
+| word errors, Harvard (240 words) | 40 | 46 | 113 | 3 |
+| Ultron lines (116) | 5 | 5 | 25 | 0 |
+| carrier words (72; target words heard of 24) | 32 (9) | 39 (7) | 58 (5) | 15 (20) |
+| manner set (292) | 25 | 17 | 51 | 2 |
+| all four sets (720) | 102 | 107 | 247 | 20 |
+
+The vowels' own formants went a fifth (F1), a third (F2) and half (F3) of the way to his in the
+audio. The words are where they were: 51 errors on Harvard and the Ultron lines against 45 (the
+noise there is 7), 7 fewer on the manner set, 7 more on the carrier words; the same render heard
+twice by the recogniser differs by up to 2 words a set. Likeness went from 0.075 to 0.097 and
+naturalness stayed. `timbre.py` sees less: its medians over all voiced frames (consonants and
+transitions with them) moved a seventh of the way in F1 and a quarter in F2, F3 and F4 not, and
+the long-term spectrum is no nearer (3.44 dB against 3.24): the clone's hump at 315-400 Hz and
+its hollow at 630-800 Hz are still not there, with all of his vowels (3.52 dB) as little as
+with half.
+
+In the tube, the vowels of `ultron.speaker` are closer together than the men's: the mean
+distance over all pairs of monophthongs (F1-F3, Bark) is 2.60 against 3.00 (−13%; all the way
+−19%), each vowel's nearest neighbour 0.97 Bark on average against 1.18; the nearest pair is
+/ɔ/ and /ʌ/, 0.49 Bark (the men's nearest: /ɛ/ and /æ/, 0.40). The pairs that came closer by
+more than a third: /æ ɑ/ 2.80 → 1.62, /æ ɔ/ 4.07 → 2.57, /æ ʌ/ 3.14 → 2.09, /ɑ ɔ/ 1.65 → 1.05,
+/ɑ ʌ/ 1.12 → 0.67, /ɔ ʌ/ 0.95 → 0.49, /ʊ u/ 1.12 → 0.64. `cargo test -p voice --test shapes`
+holds the nearest neighbour at 0.4 Bark and the mean at 85% of the men's, the all-the-way file
+within 5% of its targets, and `ultron.speaker` at exactly half of the way.
+
+What this says about his voice: putting every vowel on his formants costs the words and moves
+the embedding's likeness from 0.076 to 0.103, where two different men are at 0.1-0.3. Where the
+formants of his vowels are is not what makes the voice his, for that measure; and by
+`tools/timbre.py` the long-term spectrum did not come nearer either (the table). What is left
+was not looked for here. It is not where the vowels' formants are; how strong and how narrow
+they are, the consonants and the source are what remains to look at.
+
+### Not done here
+
+- Measured again with a steadiness rule on F2 alone (a low F1 hops between two harmonics and
+  fails the rule without the vowel moving), 639 of the clone's points are used instead of 570,
+  and the targets come out within about 3% of the fitted ones, but for F1 of /æ/ (576 against
+  610 Hz), /ɑ/ (563 against 497) and /ɔ/ (415 against 489), and F2 of /ʌ/ (1089 against 1036).
+  Not refitted.
+- A fit of its own to targets part of the way (rather than shapes mixed half of the way) has to
+  correct for the character's glottis shape by shape: `vowels.py targets --again` does one such
+  round (the fit, a render, the measurement again, new targets for the vowels whose audio missed
+  by more than 0.3 Bark). It was written and not run to the end.
+- The /w j ɹ l/ shapes were left as they are. Their targets (Espy-Wilson's) could be moved by
+  his average as the vowels' were; the clone's own approximants were not measured.
+- His F4: measured (the table), not fitted.
 
 ## What this does not do, and what was not checked
 
