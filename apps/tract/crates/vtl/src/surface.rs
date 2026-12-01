@@ -13,7 +13,17 @@
 // - wasTested of the vertices and edges is the number of the intersecting plane they were last
 //   tested for (`tested_plane`), not a flag that prepareIntersection() clears for every vertex
 //   and edge of the surface (that clearing was a sixth of calculateAll()): the same vertices and
-//   edges are tested for each plane, with the same results.
+//   edges are tested for each plane, with the same results. A vertex's side of the line
+//   (the C++ keeps it in Vertex::reserved) is in `vertex_side`, a short list beside the
+//   vertices; `Vertex::reserved` is not used.
+// - The intersections read the coordinates of the vertices and the corners and edges of the
+//   triangles from short lists of their own (`position`, `triangle_corners`, `triangle_edges`)
+//   that say the same as `vertex[..].coord` and `triangle[..].vertex/.edge`: a Vertex is 96
+//   bytes and a Triangle 136, and a cut looks at a few numbers of many of them. The
+//   coordinates are set with set_vertex() and set_vertex_xyz() only, which write both.
+// - getTriangleIntersection() first looks at the sides of the three corners: when all are left
+//   or all are right of the line, no edge is cut, and the edges are not looked at (the C++
+//   tests each of them and finds that; an edge tested later gives the same).
 // - cut_triangle_once() (Plint's own) is getTriangleIntersection() for a list in which a
 //   triangle comes several times (get_triangle_list() gives every tile's): it says so for the
 //   repeats instead of making the same cut again.
@@ -36,8 +46,15 @@ pub struct Vertex {
     pub associated_corner: [i32; Surface::NUM_ASSOCIATED_TRIANGLES],
     /// Vertex position in relation to a line: -1 = left, +1 = right, 0 = on the line.
     pub reserved: i32,
-    /// The intersection line (Surface::plane) for which `reserved` was tested (C++: wasTested).
-    pub tested_plane: u32,
+}
+
+/// The side of a vertex in relation to the intersection line: -1 = left, +1 = right, 0 = on the
+/// line (C++: Vertex::reserved), and the line (Surface::plane) it was tested for (C++:
+/// Vertex::wasTested).
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+struct VertexSide {
+    tested_plane: u32,
+    side: i32,
 }
 
 /// A triangle defined by three vertices.
@@ -126,6 +143,11 @@ pub struct Surface {
     /// noted about that cut.
     triangle_plane: Vec<u32>,
     triangle_note: Vec<bool>,
+    vertex_side: Vec<VertexSide>,
+    /// vertex[..].coord, triangle[..].vertex and triangle[..].edge again, close together.
+    position: Vec<Point3D>,
+    triangle_corners: Vec<[i32; 3]>,
+    triangle_edges: Vec<[i32; 3]>,
 }
 
 /// What cut_triangle_once() found.
@@ -153,6 +175,8 @@ impl Surface {
     pub const MAX_TILES_X: i32 = 15;
     /// Max. number of tiles in vertical direction.
     pub const MAX_TILES_Y: i32 = 15;
+    /// The most tiles a line passes: two for each column (or row) of tiles.
+    pub const MAX_LINE_TILES: usize = 2 * Surface::MAX_TILES_X as usize;
     /// Max. number of triangles per tile.
     pub const MAX_TILE_TRIANGLES: i32 = 150000 / (Surface::MAX_TILES_X * Surface::MAX_TILES_Y);
 
@@ -196,6 +220,10 @@ impl Surface {
             plane: 1,
             triangle_plane: Vec::new(),
             triangle_note: Vec::new(),
+            vertex_side: Vec::new(),
+            position: Vec::new(),
+            triangle_corners: Vec::new(),
+            triangle_edges: Vec::new(),
         };
         s.init(ribs, rib_points);
         s
@@ -208,6 +236,10 @@ impl Surface {
         self.sequence.clear();
         self.triangle_plane.clear();
         self.triangle_note.clear();
+        self.vertex_side.clear();
+        self.position.clear();
+        self.triangle_corners.clear();
+        self.triangle_edges.clear();
 
         self.num_ribs = 0;
         self.num_rib_points = 0;
@@ -244,6 +276,8 @@ impl Surface {
         self.sequence = vec![0; self.num_triangles as usize];
         self.triangle_plane = vec![0; self.num_triangles as usize];
         self.triangle_note = vec![false; self.num_triangles as usize];
+        self.vertex_side = vec![VertexSide::default(); self.num_vertices as usize];
+        self.position = vec![Point3D::default(); self.num_vertices as usize];
 
         // The rib and rib point of every vertex.
         for i in 0..nr {
@@ -306,6 +340,8 @@ impl Surface {
             }
         }
 
+        self.copy_triangle_indices();
+
         // The triangles at each vertex.
         for v in self.vertex.iter_mut() {
             v.reserved = 0;
@@ -327,6 +363,12 @@ impl Surface {
         }
     }
 
+    /// Brings triangle_corners and triangle_edges up to date with the triangles.
+    fn copy_triangle_indices(&mut self) {
+        self.triangle_corners = self.triangle.iter().map(|t| t.vertex).collect();
+        self.triangle_edges = self.triangle.iter().map(|t| t.edge).collect();
+    }
+
     fn associate_triangles(&mut self) {
         for i in 0..self.num_triangles as usize {
             for j in 0..3 {
@@ -346,18 +388,21 @@ impl Surface {
         self.vertex[adr].coord.x = x;
         self.vertex[adr].coord.y = y;
         self.vertex[adr].coord.z = z;
+        self.position[adr] = Point3D::new(x, y, z);
     }
 
     /// Sets the coordinates of the given vertex.
     #[inline]
     pub fn set_vertex(&mut self, rib: i32, rib_point: i32, p: Point3D) {
-        self.vertex[(rib * self.num_rib_points + rib_point) as usize].coord = p;
+        let adr = (rib * self.num_rib_points + rib_point) as usize;
+        self.vertex[adr].coord = p;
+        self.position[adr] = p;
     }
 
     /// The coordinates of the given vertex.
     #[inline]
     pub fn get_vertex(&self, rib: i32, rib_point: i32) -> Point3D {
-        self.vertex[(rib * self.num_rib_points + rib_point) as usize].coord
+        self.position[(rib * self.num_rib_points + rib_point) as usize]
     }
 
     /// The index of the given vertex.
@@ -395,6 +440,7 @@ impl Surface {
         for t in self.triangle.iter_mut() {
             t.vertex.swap(0, 2);
         }
+        self.copy_triangle_indices();
 
         for v in self.vertex.iter_mut() {
             v.num_associates = 0;
@@ -693,10 +739,43 @@ impl Surface {
     /// times. Returns false when max_entries are not enough; `num_entries` then holds the
     /// entries of the tiles that did fit.
     pub fn get_triangle_list(&self, index_list: &mut [i32], num_entries: &mut i32, max_entries: i32) -> bool {
+        *num_entries = 0;
+        self.walk_tiles(|x, y| self.add_tile(x, y, index_list, num_entries, max_entries))
+    }
+
+    /// The tiles of get_triangle_list() instead of their triangles: `tiles` gets the indices
+    /// (into `tile`) of the tiles whose triangles get_triangle_list() lists with the same
+    /// max_entries, in its order; returns their number. (A line crosses at most
+    /// 2 * MAX_TILES_X tiles.)
+    pub fn get_tile_list(&self, tiles: &mut [u16; Surface::MAX_LINE_TILES], max_entries: i32) -> usize {
+        let mut num_tiles = 0;
+        let mut num_entries = 0;
+        self.walk_tiles(|x, y| {
+            let index = (x * Surface::MAX_TILES_Y + y) as usize;
+            let n = self.tile[index].num_triangles();
+            if (num_entries + n > max_entries) || (num_tiles >= Surface::MAX_LINE_TILES) {
+                return false;
+            }
+            num_entries += n;
+            tiles[num_tiles] = index as u16;
+            num_tiles += 1;
+            true
+        });
+        num_tiles
+    }
+
+    /// The triangles of a tile (an index from get_tile_list()).
+    #[inline]
+    pub fn tile_triangles(&self, tile_index: u16) -> &[i32] {
+        &self.tile[tile_index as usize].triangle
+    }
+
+    /// Calls add(x, y) for the tiles the line set with prepare_intersection() passes, until it
+    /// returns false (then this returns false too): getTriangleList()'s walk.
+    fn walk_tiles(&self, mut add: impl FnMut(i32, i32) -> bool) -> bool {
         let q = self.line_point;
         let mut v = self.line_vector;
 
-        *num_entries = 0;
 
         if v.y.abs() <= v.x.abs() * self.tile_height / self.tile_width {
             // A rather horizontal intersection line. v must point to the right.
@@ -714,7 +793,7 @@ impl Surface {
 
                 for tile_x in 0..self.num_tiles_x {
                     if (tile_y >= 0) && (tile_y < self.num_tiles_y)
-                        && !self.add_tile(tile_x, tile_y, index_list, num_entries, max_entries)
+                        && !add(tile_x, tile_y)
                     {
                         return false;
                     }
@@ -724,7 +803,7 @@ impl Surface {
                         next_border_y += self.tile_height;
 
                         if (tile_y >= 0) && (tile_y < self.num_tiles_y)
-                            && !self.add_tile(tile_x, tile_y, index_list, num_entries, max_entries)
+                            && !add(tile_x, tile_y)
                         {
                             return false;
                         }
@@ -737,7 +816,7 @@ impl Surface {
 
                 for tile_x in 0..self.num_tiles_x {
                     if (tile_y >= 0) && (tile_y < self.num_tiles_y)
-                        && !self.add_tile(tile_x, tile_y, index_list, num_entries, max_entries)
+                        && !add(tile_x, tile_y)
                     {
                         return false;
                     }
@@ -747,7 +826,7 @@ impl Surface {
                         next_border_y -= self.tile_height;
 
                         if (tile_y >= 0) && (tile_y < self.num_tiles_y)
-                            && !self.add_tile(tile_x, tile_y, index_list, num_entries, max_entries)
+                            && !add(tile_x, tile_y)
                         {
                             return false;
                         }
@@ -772,7 +851,7 @@ impl Surface {
 
                 for tile_y in 0..self.num_tiles_y {
                     if (tile_x >= 0) && (tile_x < self.num_tiles_x)
-                        && !self.add_tile(tile_x, tile_y, index_list, num_entries, max_entries)
+                        && !add(tile_x, tile_y)
                     {
                         return false;
                     }
@@ -782,7 +861,7 @@ impl Surface {
                         next_border_x += self.tile_width;
 
                         if (tile_x >= 0) && (tile_x < self.num_tiles_x)
-                            && !self.add_tile(tile_x, tile_y, index_list, num_entries, max_entries)
+                            && !add(tile_x, tile_y)
                         {
                             return false;
                         }
@@ -795,7 +874,7 @@ impl Surface {
 
                 for tile_y in 0..self.num_tiles_y {
                     if (tile_x >= 0) && (tile_x < self.num_tiles_x)
-                        && !self.add_tile(tile_x, tile_y, index_list, num_entries, max_entries)
+                        && !add(tile_x, tile_y)
                     {
                         return false;
                     }
@@ -805,7 +884,7 @@ impl Surface {
                         next_border_x -= self.tile_width;
 
                         if (tile_x >= 0) && (tile_x < self.num_tiles_x)
-                            && !self.add_tile(tile_x, tile_y, index_list, num_entries, max_entries)
+                            && !add(tile_x, tile_y)
                         {
                             return false;
                         }
@@ -828,8 +907,8 @@ impl Surface {
         self.plane = self.plane.wrapping_add(1);
         if self.plane == 0 {
             // The counter came around: forget the planes of long ago.
-            for vx in self.vertex.iter_mut() {
-                vx.tested_plane = 0;
+            for vs in self.vertex_side.iter_mut() {
+                vs.tested_plane = 0;
             }
             for e in self.edge.iter_mut() {
                 e.tested_plane = 0;
@@ -854,9 +933,15 @@ impl Surface {
     /// points of the cut line projected onto the plane, and the triangle normal projected onto
     /// the plane; None if the triangle is not cut.
     pub fn get_triangle_intersection(&mut self, index: i32) -> Option<(Point2D, Point2D, Point2D)> {
-        let t = &self.triangle[index as usize];
-        let [e0, e1, e2] = t.edge;
-        let tv = t.vertex;
+        let [e0, e1, e2] = self.triangle_edges[index as usize];
+        let tv = self.triangle_corners[index as usize];
+        debug_assert!((self.triangle[index as usize].edge == [e0, e1, e2]) && (self.triangle[index as usize].vertex == tv));
+
+        // All corners on the same side of the line: no edge is cut.
+        let side = self.get_vertex_side(tv[0] as usize);
+        if (side != 0) && (self.get_vertex_side(tv[1] as usize) == side) && (self.get_vertex_side(tv[2] as usize) == side) {
+            return None;
+        }
 
         let mut num_intersections = 0;
         let mut q = [Point2D::default(); 3];
@@ -879,9 +964,9 @@ impl Surface {
         }
 
         // The normal vector of the triangle.
-        let v0 = self.vertex[tv[0] as usize].coord;
-        let v1 = self.vertex[tv[1] as usize].coord;
-        let v2 = self.vertex[tv[2] as usize].coord;
+        let v0 = self.position[tv[0] as usize];
+        let v1 = self.position[tv[1] as usize];
+        let v2 = self.position[tv[2] as usize];
 
         let normal = cross_product(&(v1 - v0), &(v2 - v0));
 
@@ -925,6 +1010,33 @@ impl Surface {
         self.triangle_note[index as usize] = note;
     }
 
+    /// Is the vertex left (-1), right (+1) or (within EPSILON) on (0) the intersection line?
+    /// (Tested once per line.)
+    #[inline]
+    fn get_vertex_side(&mut self, vi: usize) -> i32 {
+        let vs = &mut self.vertex_side[vi];
+        if vs.tested_plane != self.plane {
+            let lv = self.line_vector;
+            let coord = &self.position[vi];
+            debug_assert!(*coord == self.vertex[vi].coord || (coord.x.is_nan() || coord.y.is_nan() || coord.z.is_nan()));
+            vs.tested_plane = self.plane;
+            vs.side = 0;
+
+            let mut w = Point2D::new(coord.x - self.left_line_point.x, coord.y - self.left_line_point.y);
+            let mut d = w.x * lv.y - w.y * lv.x;
+            if d < 0.0 {
+                vs.side = -1;
+            }
+
+            w = Point2D::new(coord.x - self.right_line_point.x, coord.y - self.right_line_point.y);
+            d = w.x * lv.y - w.y * lv.x;
+            if d > 0.0 {
+                vs.side = 1;
+            }
+        }
+        vs.side
+    }
+
     /// True if the edge is cut by the intersecting plane (tested once per plane).
     fn get_edge_intersection(&mut self, edge_index: i32) -> bool {
         let ei = edge_index as usize;
@@ -939,40 +1051,19 @@ impl Surface {
         let v1 = self.edge[ei].vertex[1] as usize;
 
         // Is each vertex left (-1), right (+1) or (within EPSILON) on (0) the line?
-        for vi in [v0, v1] {
-            if self.vertex[vi].tested_plane != plane {
-                let lv = self.line_vector;
-                let vx = &mut self.vertex[vi];
-                vx.tested_plane = plane;
-                vx.reserved = 0;
-
-                let mut w = Point2D::new(vx.coord.x - self.left_line_point.x, vx.coord.y - self.left_line_point.y);
-                let mut d = w.x * lv.y - w.y * lv.x;
-                if d < 0.0 {
-                    vx.reserved = -1;
-                }
-
-                w = Point2D::new(vx.coord.x - self.right_line_point.x, vx.coord.y - self.right_line_point.y);
-                d = w.x * lv.y - w.y * lv.x;
-                if d > 0.0 {
-                    vx.reserved = 1;
-                }
-            }
-        }
+        let r0 = self.get_vertex_side(v0);
+        let r1 = self.get_vertex_side(v1);
 
         // Test the edge for an intersection.
         self.edge[ei].is_intersected = false;
-
-        let r0 = self.vertex[v0].reserved;
-        let r1 = self.vertex[v1].reserved;
 
         if ((r0 >= 0) && (r1 <= 0)) || ((r0 <= 0) && (r1 >= 0)) {
             // The exact intersection of the edge X = P + t*u with the plane.
             const EPSILON: f64 = 0.000001;
             let lv = self.line_vector;
 
-            let p = self.vertex[v0].coord;
-            let u = self.vertex[v1].coord - p;
+            let p = self.position[v0];
+            let u = self.position[v1] - p;
 
             let r = Point3D::new(p.x - self.line_point.x, p.y - self.line_point.y, p.z);
 

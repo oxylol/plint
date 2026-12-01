@@ -4302,26 +4302,29 @@ impl VocalTract {
         const MAX_LIST_ENTRIES: i32 = 1024;
 
         if MAKE_FASTER_INTERSECTIONS {
-            let mut index_list = [0i32; MAX_LIST_ENTRIES as usize];
-            let mut num_list_entries = 0;
+            let mut tiles = [0u16; Surface::MAX_LINE_TILES];
             self.prepare_surface_intersections(global_index);
             let s = &mut self.surface[global_index];
 
             s.prepare_intersection(p, v);
-            // C++: the result is ignored; the tiles beyond MAX_LIST_ENTRIES are left out.
-            s.get_triangle_list(&mut index_list, &mut num_list_entries, MAX_LIST_ENTRIES);
+            // C++: getTriangleList() copies the triangles of these tiles into a list (and its
+            // result is ignored; the tiles beyond MAX_LIST_ENTRIES are left out).
+            let num_tiles = s.get_tile_list(&mut tiles, MAX_LIST_ENTRIES);
 
-            for &triangle in index_list.iter().take(num_list_entries as usize) {
-                match s.cut_triangle_once(triangle) {
-                    TriangleCut::None => {}
-                    TriangleCut::First(p0, p1, n) => {
-                        if f(Some((p0, p1, n))) {
-                            s.note_triangle_cut(triangle, true);
+            for &tile in &tiles[..num_tiles] {
+                for k in 0..s.tile_triangles(tile).len() {
+                    let triangle = s.tile_triangles(tile)[k];
+                    match s.cut_triangle_once(triangle) {
+                        TriangleCut::None => {}
+                        TriangleCut::First(p0, p1, n) => {
+                            if f(Some((p0, p1, n))) {
+                                s.note_triangle_cut(triangle, true);
+                            }
                         }
-                    }
-                    TriangleCut::Repeat(counted) => {
-                        if counted {
-                            f(None);
+                        TriangleCut::Repeat(counted) => {
+                            if counted {
+                                f(None);
+                            }
                         }
                     }
                 }
