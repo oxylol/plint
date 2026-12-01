@@ -13,9 +13,9 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' fill='%230f0e11'/%3E%3Cpath d='M6 40h10l6-14 8 22 8-30 6 20h14' fill='none' stroke='%23e4f8ea' stroke-width='5'/%3E%3C/svg%3E">
 </head>
 <body>
-<!-- Tract's page: type a line or a song, hear the simulated throat say it. It talks to POST /api/say?plan=1
-     (apps/tract/crates/serve) and nothing else. The look (Plint Terminal) and the layout are
-     theme/apps/tract.css, slipped in before </head> by Caddy with the Plint strip. -->
+<!-- Tract's page: type a line or a song, hear the simulated throat say it while it is still being made.
+     It talks to POST /api/say?stream=1 (apps/tract/crates/serve) and nothing else. The look (Plint Terminal)
+     and the layout are theme/apps/tract.css, slipped in before </head> by Caddy with the Plint strip. -->
 <header class="tr-head">
   <div class="who">
     <h1>Tract</h1>
@@ -73,7 +73,8 @@
   </section>
 </main>
 
-<audio id="audio" preload="auto"></audio>
+<!-- silence in a loop, played on an iPhone only: its ring switch mutes Web Audio unless a media element plays -->
+<audio id="hush" loop playsinline preload="none" x-webkit-airplay="deny"></audio>
 <noscript><p class="nojs">This page needs JavaScript.</p></noscript>
 <script src="page.js" defer></script>
 </body>

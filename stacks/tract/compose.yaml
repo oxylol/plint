@@ -6,7 +6,8 @@
 #  server and the speaker file to apps/tract/deploy, so a later build or a new fit
 #  of the shapes never reaches this until the next build.sh), so it only needs the
 #  host's own Ubuntu: the page (apps/tract/site), POST /api/say (a line or a song
-#  in, a WAV out) and POST /v1/audio/speech, VoiceStudio's route, for Ultron.
+#  in, a WAV out; with ?stream=1 the sound as it is made, which the page plays)
+#  and POST /v1/audio/speech, VoiceStudio's route, for Ultron.
 # ─────────────────────────────────────────────────────────────
 name: tract
 

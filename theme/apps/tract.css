@@ -3,8 +3,9 @@
      phone  < 980   one column: the box, SPEAK, the examples, the song format folded, then what was said
      PC    >= 980   the box and its helps on the left, what was said and this visit's list on the right
    One light on black, no hue. What that leaves for meaning:
-     inverse  a fault (a song error, busy, the voice failed), the example in the box, the render playing in the list
-     lamps    a hollow lamp is a fold that is shut; a blinking one is a fault
+     inverse  a fault (a song error, busy, the voice failed), the example in the box, the render playing in the list,
+              the EFFECT switch when it is on
+     lamps    a hollow lamp is a fold that is shut or a switch that is off; a blinking one is a fault
      lines    the pitch is the solid lit line; a sung stretch has a band of dots under it
    Motion is stepped: the scanner while it renders, the pitch line plotting itself, the lights striking on. */
 
@@ -135,6 +136,12 @@ textarea::placeholder { color: var(--p-faint); }
 .play .ico { flex: none; width: 10px; height: 12px; background: currentColor; clip-path: polygon(0 0, 100% 50%, 0 100%); }
 .play.is-on .ico { clip-path: none; background: linear-gradient(90deg, currentColor 0 3px, transparent 3px 7px, currentColor 7px 10px); }
 .r-keys .dl { padding: 0 16px; }
+.r-keys .dl.off { opacity: 0.32; pointer-events: none; }      /* the WAV is there when the render is whole */
+/* the EFFECT switch: on is inverse video with its lamp lit, off is the outline with a hollow lamp */
+.fx { gap: 9px; padding: 0 14px; }
+.fx .p-blk { filter: none; }
+.fx .fx-v { min-width: 3ch; text-align: left; }
+.fx.o .p-blk.off { opacity: 0.7; }
 .pos { min-width: 10ch; }
 .figs { display: flex; margin-left: -14px; clip-path: inset(0 0 0 14px); }
 .fg { display: flex; flex-direction: column; justify-content: space-between; gap: 8px; min-width: 0; padding: 0 16px 0 14px; box-shadow: -1px 0 0 var(--p-line); }
@@ -149,8 +156,8 @@ textarea::placeholder { color: var(--p-faint); }
 }
 @media (max-width: 559px) {
   .r-top { gap: 16px; }
-  .figs { flex: 1 1 100%; }
-  .fg { flex: 1 1 0; padding-right: 8px; }
+  .figs { flex: 1 1 100%; display: grid; grid-template-columns: 1fr 1fr; row-gap: 16px; }   /* four figures: two by two */
+  .fg { padding-right: 8px; }
   .fig.p-num { font-size: 24px; }
 }
 
@@ -160,6 +167,7 @@ textarea::placeholder { color: var(--p-faint); }
 .plot { display: block; overflow: visible; }
 .plot .gr { stroke: var(--p-line); stroke-width: 1; shape-rendering: crispEdges; }
 .plot .bs { stroke: var(--p-faint); stroke-width: 1; shape-rendering: crispEdges; }
+.plot .bf { stroke: var(--p-ink); stroke-width: 1; shape-rendering: crispEdges; }   /* the floor is lit as far as the sound has arrived */
 .plot .ln { fill: none; stroke: var(--p-ink); stroke-width: 1.75; stroke-linejoin: round; stroke-linecap: round; filter: drop-shadow(0 0 3px rgba(var(--p-ph), 0.55)); }
 .plot pattern rect { fill: var(--p-ink); }
 .plot .sb { opacity: 0.75; }
@@ -200,6 +208,7 @@ textarea::placeholder { color: var(--p-faint); }
 .hist li:has(.h[aria-current="true"]) + li .h { border-top-color: transparent; }
 .h:active { opacity: 0.55; }
 @media (hover: hover) and (pointer: fine) {
+  .sc { cursor: crosshair; }                       /* a click on the line moves the play head */
   .h:not([aria-current="true"]):hover { background: rgba(var(--p-ph), 0.045); }
   .dl:hover { color: var(--p-bg); }
   .dl:hover::before { background: var(--p-ink); }

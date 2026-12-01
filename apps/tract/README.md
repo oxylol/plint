@@ -42,18 +42,33 @@ same song format.
   `LISTEN.md`: the recogniser's word error rates and what each change did, pitch and pace, the
   singing, the speed.
 - `crates/serve` (`tract-serve`): the page and the voice over HTTP, std only. `POST /api/say`
-  `{text, rate?, pitch?}` gives the WAV (16-bit, 44.1 kHz, mono; render time and length in the
-  `X-Tract-Render-Ms` and `X-Tract-Audio-Ms` headers); `?plan=1` gives one render as JSON, the plan
-  (phones, f0 at 400 Hz) with the WAV in base64, which the page uses; `POST /api/plan` the plan alone;
-  `POST /v1/audio/speech` `{input, voice?, response_format?, speed?}` is VoiceStudio's route, for
-  Ultron; `GET /health`. Texts up to 1000 characters; errors are JSON `{error, line?, column?}`
-  (400 with the place for a song that cannot be sung). One render at a time (`TRACT_JOBS`) on three
-  threads (`TRACT_THREADS`), four wait, the rest get a 503. The routes in full: `src/app.rs`.
-  Its feature `standin` (the default, for tests) hums the planned pitch instead of the real voice;
-  `build.sh` builds `voice` into `deploy/` for the `tract` stack.
+  `{text, rate?, pitch?, effect?}` gives the WAV (16-bit, 44.1 kHz, mono; render time and length in
+  the `X-Tract-Render-Ms` and `X-Tract-Audio-Ms` headers): the throat with the film's layer
+  (`voice::effect`) on it, or the throat alone with `"effect": false`. `POST /api/say?stream=1` gives
+  the render as it is made, which is what the page plays: chunked, first a line of JSON with the plan
+  (phones, f0 at 400 Hz, the length, how many frames follow), sent before any synthesis; then those
+  frames as 16-bit little-endian stereo, LEFT the throat alone and RIGHT with the effect, in pieces
+  of 20 ms as each is made; then a line of JSON with the render's times. A stream is refused before
+  its first byte like any answer; one that fails halfway ends short of its frames and without its
+  last line; a client that leaves stops the render and frees its place. `?plan=1` gives one whole
+  render as JSON, the plan with the WAV in base64; `POST /api/plan` the plan alone;
+  `POST /v1/audio/speech` `{input, voice?, response_format?, speed?, effect?}` is VoiceStudio's
+  route, for Ultron; `GET /health`. Texts up to 1000 characters; errors are JSON `{error, line?,
+  column?}` (400 with the place for a song that cannot be sung). One render at a time (`TRACT_JOBS`)
+  on three threads (`TRACT_THREADS`), a stream keeping its place until it ends; four wait, the rest
+  get a 503. The routes in full: `src/app.rs`. Its feature `standin` (for the tests; `voice` is the
+  default) hums the planned pitch instead of the real voice, in the same blocks, with a 1 kHz tone
+  as its "effect", and can be made slow, to stall or to fail by marks in the text
+  (`src/standin.rs`); `build.sh` builds `voice` into `deploy/` for the `tract` stack.
 - `site/`: the page (`tract.$DOMAIN`), looked after by `theme/apps/tract.css`: a box, SPEAK, four
-  examples, the song format folded, the result with play, a WAV download and the pitch line with
-  the words, and the renders of this visit. `test/page.js` checks it in a browser.
+  examples, the song format folded, and the result: the pitch line with the words at once, the
+  sound through Web Audio while the rest is still being made (it starts when what has arrived will
+  stay ahead of the play head: about 0.2 s after the first of it when the render is faster than
+  real time, later by just what is needed when it is slower; if it runs dry all the same it fades,
+  waits and goes on), play and pause, a tap on the pitch line to jump, the EFFECT switch (the
+  stream's two channels through two gains, so it flips at once and is remembered), the WAV of what
+  the switch says, the time to the first sound and the render's time, and the renders of this
+  visit. `test/page.js` checks it in a browser.
 - `reference/`: builds the C++ at a pinned commit, with one oracle program per part that prints what
   the C++ computes. Only for the tests; nothing of it is shipped.
 - `tools/`: `voice_stats.py` (pitch, range and pace of a WAV), `asr.py` (which words a recogniser
@@ -75,8 +90,9 @@ CARGO_TARGET_DIR=/mnt/storage/plint/tract/target-say ~/.cargo/bin/cargo run --re
 CARGO_TARGET_DIR=/mnt/storage/plint/tract/target-say ~/.cargo/bin/cargo build --release -p voice --bins
 /mnt/storage/plint/tract/target-say/release/say "There are no strings on me." -o out.wav
 apps/tract/tools/listen.sh /tmp/listen
-# the server, against the stand-in voice, and the page in a browser (the head of test/page.js says how):
-CARGO_TARGET_DIR=/mnt/storage/plint/tract/target-serve ~/.cargo/bin/cargo test -p tract-serve
+# the server, against the stand-in voice (without the two flags: the real one, and fewer tests),
+# and the page in a browser (the head of test/page.js says how):
+CARGO_TARGET_DIR=/mnt/storage/plint/tract/target-serve ~/.cargo/bin/cargo test -p tract-serve --no-default-features --features standin
 # build what the stack runs, then restart it:
 apps/tract/build.sh && plint restart tract
 ```

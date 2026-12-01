@@ -187,9 +187,14 @@
 	handle @tract {
 		# Tract (apps/tract): a voice for Ultron from a simulated throat. The page and its
 		# renders come from tract-serve; /v1/audio/speech is the same route for Ultron.
+		# The page plays a render while it is still being made (/api/say?stream=1, chunked),
+		# so nothing here may hold a piece back: each is flushed as it comes. The theme's
+		# replace only buffers what it rewrites (text/html), and encode leaves the stream's
+		# type (application/x-tract-stream) alone.
 		import theme tract
 		reverse_proxy localhost:5280 {
 			header_up Accept-Encoding identity
+			flush_interval -1
 		}
 	}
 
