@@ -1,0 +1,32 @@
+# The targets of the Ultron fit (speaker/ultron-all.speaker): made by tools/vowels.py targets from the
+# pairs of sources/ultron-clone-pairs.tsv; SHAPES.md says how. F1-F4 in Hz; F4 0: not a target.
+# Each is the tube Tract spoke with (speaker/tract.speaker, 6% longer) moved toward his vowel: by 1 of
+# his - Tract (Bark) in F1 and F2, 1 in F3, 0 in F4. "measured": his - Tract is that vowel's and
+# formant's own (at least 6 pairs, standard error at most 0.35 Bark); "ratio": his average there, a
+# line through the measured ones:
+#   F1: his - Tract = -0.681 -0.237 x (Tract - 4.96) Bark (at 505 Hz he is at 429; his spread is 76% of Tract's)
+#   F2: his - Tract = -0.824 -0.186 x (Tract - 11.62) Bark (at 1625 Hz he is at 1434; his spread is 81% of Tract's)
+#   F3: his - Tract = -0.481 -0.291 x (Tract - 14.41) Bark (at 2466 Hz he is at 2293; his spread is 71% of Tract's)
+#   F4: his - Tract = +0.015 -1.234 x (Tract - 16.29) Bark (at 3301 Hz he is at 3309; his spread is -23% of Tract's)
+# shape	F1	F2	F3	F4	basis	note
+en-IY	265	2050	2576	0	measured	29 pairs (25 with F3), his - Tract -0.55 -0.40 -0.57 +0.62 Bark (SE 0.25 0.13 0.13 0.16)
+en-IH	342	1434	2300	0	measured	46 pairs (46 with F3), his - Tract -0.63 -1.88 -0.66 +0.13 Bark (SE 0.10 0.13 0.05 0.07)
+en-EY1	405	1715	2319	0	measured	51 pairs (51 with F3), his - Tract -0.43 -0.92 -0.62 +0.26 Bark (SE 0.08 0.11 0.05 0.08)
+en-EY2	339	1963	2271	0	measured	50 pairs (43 with F3), his - Tract -0.35 -0.43 -0.85 +0.41 Bark (SE 0.12 0.11 0.10 0.13)
+en-EH	498	1438	2324	0	measured	31 pairs (31 with F3), his - Tract -0.48 -1.16 -0.37 +0.18 Bark (SE 0.09 0.14 0.06 0.07)
+en-AE	610	1376	2295	0	measured	11 pairs (11 with F3), his - Tract +0.41 -1.84 -0.44 +0.13 Bark (SE 0.22 0.27 0.09 0.07)
+en-AA	497	1021	2367	0	measured	10 pairs (10 with F3), his - Tract -1.74 -1.19 -0.06 -0.31 Bark (SE 0.29 0.24 0.31 0.22)
+en-AO	489	919	2246	0	ratio	3 pairs (3 with F3), his - Tract -1.85 -0.27 +0.06 -0.85 Bark (SE 0.21 0.40 0.24 0.17)
+en-OW1	392	901	2239	0	measured	23 pairs (23 with F3), his - Tract -0.88 +0.10 -0.24 -0.24 Bark (SE 0.19 0.24 0.11 0.17)
+en-OW2	355	860	2079	0	measured	25 pairs (25 with F3), his - Tract -0.57 +0.07 -0.71 -0.22 Bark (SE 0.35 0.25 0.07 0.20)
+en-UH	368	999	2167	0	ratio	5 pairs (5 with F3), his - Tract -1.51 -0.08 -0.44 -0.43 Bark (SE 0.16 0.44 0.39 0.22)
+en-UW	327	1093	2089	0	measured F2 F3, ratio F1	6 pairs (6 with F3), his - Tract +0.24 +0.90 -0.42 -0.41 Bark (SE 0.41 0.20 0.15 0.21)
+en-AH	454	1036	2253	0	measured F1 F3, ratio F2	10 pairs (10 with F3), his - Tract -1.18 -0.20 -0.46 -0.39 Bark (SE 0.20 0.37 0.20 0.10)
+en-AX	355	1246	2345	0	measured	104 pairs (103 with F3), his - Tract -1.29 -0.63 -0.25 -0.47 Bark (SE 0.07 0.09 0.05 0.04)
+en-ER	352	1108	1658	0	measured	29 pairs (29 with F3), his - Tract -0.90 -0.99 +0.10 +0.03 Bark (SE 0.08 0.12 0.32 0.15)
+en-AY1	526	1041	2374	0	measured	39 pairs (39 with F3), his - Tract -1.30 -0.91 -0.12 -0.12 Bark (SE 0.16 0.19 0.07 0.06)
+en-AY2	396	1636	2230	0	measured	45 pairs (44 with F3), his - Tract +0.09 -1.41 -0.97 +0.02 Bark (SE 0.23 0.19 0.08 0.08)
+en-AW1	626	1258	2410	0	measured	10 pairs (10 with F3), his - Tract -0.79 -0.53 +0.02 -0.04 Bark (SE 0.16 0.27 0.13 0.16)
+en-AW2	418	908	2260	0	measured	11 pairs (11 with F3), his - Tract -1.07 -1.03 -0.70 -0.59 Bark (SE 0.19 0.16 0.09 0.16)
+en-OY1	424	913	2394	0	ratio	4 pairs (4 with F3), his - Tract -1.33 -0.79 -1.49 -1.12 Bark (SE 0.16 0.43 0.11 0.27)
+en-OY2	309	1617	2391	0	ratio	4 pairs (4 with F3), his - Tract +0.57 -1.83 -1.38 -0.87 Bark (SE 0.50 0.56 0.12 0.19)
