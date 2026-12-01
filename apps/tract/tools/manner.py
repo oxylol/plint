@@ -9,6 +9,7 @@ its rendered audio measured exactly as the reference is.
    manner.py --tract DIR              Tract's side from DIR/<name>.wav (say --list ... --dir DIR)
    manner.py --lines tune|held|all    one split only          --sets h,u,w,m   only these sets
    manner.py --json out.json          the numbers as JSON     --words          every word, for looking
+   manner.py --brief                  one line per split: the numbers a change is judged by
    manner.py --align-check DIR        how far the word times found in Tract's own audio are from its plan
                                       (what the alignment is worth)
 
@@ -43,11 +44,12 @@ TARGET = os.environ.get('CARGO_TARGET_DIR', '/mnt/storage/plint/tract/target-man
 ASR_PYTHON = os.environ.get('ASR_PYTHON', '/mnt/storage/plint/tract/asr/.venv/bin/python')
 HOP = 0.01            # s between frames of F0 and level
 MIN_PAUSE = 0.15      # s of silence between words that counts as a pause
-SILENCE_DB = 30.0     # a frame this far below the line's loud frames (95th percentile) is silence
+SILENCE_DB = 22.0     # a frame this far below the line's loud frames (95th percentile) is silence
+                      # (the clone's pauses hiss and breathe at 25 to 30 dB below its speech)
 F0_MIN, F0_MAX = 50.0, 350.0
 OCTAVE_UP_ST = 9.5    # F0 this far over a line's median is taken as an octave error and halved
 SR = 16000
-VERSION = 5           # of the analysis of a recording: a change makes the kept ones stale
+VERSION = 6           # of the analysis of a recording: a change makes the kept ones stale
 
 # ---------------------------------------------------------------- recordings
 
@@ -70,19 +72,22 @@ def level_db(x):
     return 10 * np.log10((cs[i + w] - cs[i]) / w + 1e-12)
 
 def pitch(x):
-    """F0 every HOP in Hz, 0 where there is no voice: pYIN (Mauch & Dixon 2014, librosa's), which
-    follows a rough voice where plain YIN (tools/voice_stats.py) gives up."""
+    """F0 every HOP in Hz, 0 where there is no voice: pYIN (Mauch & Dixon 2014, librosa's), set
+    to accept a rougher voice than its defaults do (thresholds drawn around 0.2 instead of 0.1,
+    and a tenth of the weight on the best period when none passes). The clone is gravelly: plain
+    YIN (tools/voice_stats.py) finds a pitch in a fifth of its frames and calls some words an
+    octave up, pYIN's defaults in half and leave out the low, rough ends of sentences; with
+    these settings it is four fifths, and Tract's own clean voice reads the same either way."""
     import warnings, librosa
     with warnings.catch_warnings():
         warnings.simplefilter('ignore')
-        f0, _, _ = librosa.pyin(x, fmin=F0_MIN, fmax=F0_MAX, sr=SR, frame_length=1024, hop_length=int(HOP * SR), fill_na=0.0)
-    f0 = np.asarray(f0, float)
-    f0[f0 <= F0_MIN * 1.03] = 0      # stuck at the bottom: creak without a pitch
-    return f0
+        f0, _, _ = librosa.pyin(x, fmin=F0_MIN, fmax=F0_MAX, sr=SR, frame_length=1024, hop_length=int(HOP * SR),
+                                fill_na=0.0, beta_parameters=(2, 8), no_trough_prob=0.1)
+    return np.asarray(f0, float)
 
 def silence_level(db):
-    """Below this a frame is silence: 30 dB under the loud frames, or 8 dB over the recording's
-    own floor (its quietest tenth of a second) where that is higher (the clone hisses at -40 dB)."""
+    """Below this a frame is silence: SILENCE_DB under the loud frames, or 8 dB over the
+    recording's own floor (its quietest tenth of a second) where that is higher."""
     from scipy.ndimage import median_filter
     real = db[db > -80]
     floor = float(np.min(median_filter(db, 11)[db > -80])) if len(real) > 11 else -80.0
@@ -227,7 +232,7 @@ def heard_worker():
         print(f'  heard {batch[0][0]} to {batch[-1][0]}', file=sys.stderr, flush=True)
     json.dump(out, sys.stdout)
 
-def recordings(directory, index):
+def recordings(directory, index, listen=True):
     """Analyses of DIR/<name>.wav for the index's lines, kept by the file's time and size."""
     os.makedirs(CACHE, exist_ok=True)
     key = hashlib.sha1(os.path.abspath(directory).encode()).hexdigest()[:12]
@@ -250,6 +255,10 @@ def recordings(directory, index):
         hpath = os.path.join(CACHE, f'{key}.heard.json')
         heard = json.load(open(hpath)) if os.path.exists(hpath) else {}
         ask = [(n, f) for n, _, f in todo if heard.get(n, {}).get('sig') != sigs[n][:2]]
+        if not listen:
+            # Tract's own audio: its words are known, and the recogniser is the slow part
+            heard.update({n: {'sig': sigs[n][:2], 'heard': ''} for n, _ in ask})
+            ask = []
         if ask:
             print(f'  the recogniser listens to {len(ask)} lines of {directory}', file=sys.stderr, flush=True)
             r = subprocess.run([ASR_PYTHON, os.path.abspath(__file__), '--heard-worker'], input=json.dumps(ask),
@@ -360,7 +369,7 @@ def measure(names, plan, ref, tr):
              and len(tr[n]['words']) == len(plan[n]['words'])]
     R = []
     add = lambda sec, label, a, b=None, n='': R.append((sec, label, a, b, n))
-    # the two voices' own medians, for semitones
+    # the two voices' medians; levels are in semitones from the clone's, for both
     def median_hz(S):
         v = np.concatenate([S[n]['f0'][S[n]['f0'] > 0] for n in names]) if names else np.zeros(0)
         return float(np.median(v)) if len(v) else 100.0, v
@@ -382,7 +391,7 @@ def measure(names, plan, ref, tr):
             rec = {'line': n, 'k': k, 'text': w['text'], 'pos': pos, 'cls': cls, 'syl': w['syl'], 'nw': nw,
                    'kind': kind_of(ph), 'sentence_final': pos == 'final' and ph['kind'] != 'Continuation',
                    'last_of_line': k == nw - 1}
-            for tag, S, med, lv in (('c', a, rm, la), ('t', b, tm, lb)):
+            for tag, S, med, lv in (('c', a, rm, la), ('t', b, rm, lb)):
                 s, e = S['words'][k][1], S['words'][k][2]
                 t, f = frames_in(S, s, e)
                 z = st(f, med) if len(f) else np.zeros(0)
@@ -504,7 +513,7 @@ def measure(names, plan, ref, tr):
                     rec[tag + '_peak'] = rec[tag + '_place'] = rec[tag + '_start'] = rec[tag + '_mean'] = float('nan'); rec[tag + '_peak_k'] = -1
             PH.append(rec)
     add('melody', 'declination through a phrase, st/s', f"{mean([x['c_slope'] for x in PH]):+.2f}", f"{mean([x['t_slope'] for x in PH]):+.2f}")
-    add('melody', "a phrase's first word, st from the median", f"{mean([x['c_start'] for x in PH]):+.1f}", f"{mean([x['t_start'] for x in PH]):+.1f}")
+    add('melody', "a phrase's first word, st from the clone's median", f"{mean([x['c_start'] for x in PH]):+.1f}", f"{mean([x['t_start'] for x in PH]):+.1f}")
     add('melody', "a phrase's peak (a word's top tenth), st", f"{mean([x['c_peak'] for x in PH]):+.1f}", f"{mean([x['t_peak'] for x in PH]):+.1f}")
     add('melody', '   peak height error, st (RMS)', None, f"{rms([x['t_peak'] - x['c_peak'] for x in PH]):.1f}")
     add('melody', "   the peak's place in the phrase (0 start, 1 end)", f"{mean([x['c_place'] for x in PH]):.2f}", f"{mean([x['t_place'] for x in PH]):.2f}")
@@ -520,7 +529,7 @@ def measure(names, plan, ref, tr):
             for ph in p['phrases']:
                 if kind_of(ph) != kind:
                     continue
-                for tag, S, med in (('c', ref[n], rm), ('t', tr[n], tm)):
+                for tag, S, med in (('c', ref[n], rm), ('t', tr[n], rm)):
                     s, e = S['words'][ph['last']][1], S['words'][ph['last']][2]
                     t, f = frames_in(S, s, e)
                     if len(f) < 6:
@@ -532,7 +541,7 @@ def measure(names, plan, ref, tr):
                                         else end - float(np.min(z[:max(3, len(z) - 10)])))
         if E['c']:
             what = 'fall from the last word\'s top' if kind in ('statement', 'wh-question', 'exclamation') else 'rise from the last word\'s bottom'
-            add('melody', f'{kind}: ends at, st from the median', f"{mean(E['c']):+.1f}", f"{mean(E['t']):+.1f}", len(E['c']))
+            add('melody', f'{kind}: ends at, st from the clone\'s median', f"{mean(E['c']):+.1f}", f"{mean(E['t']):+.1f}", len(E['c']))
             add('melody', f'{kind}: {what}, st', f"{mean(E['cm']):+.1f}", f"{mean(E['tm']):+.1f}")
             d = np.array(E['t']) - np.array(E['c'])
             add('melody', f'{kind}: end level error, st (RMS)', None, f'{rms(d):.1f}')
@@ -562,7 +571,7 @@ def measure(names, plan, ref, tr):
                      ('accented words', lambda w: w['cls'] == 'accented'), ('nuclear words', lambda w: w['cls'] == 'nuclear')):
         sel = [w for w in W if f(w)]
         if sel:
-            add('contour', f'{label}: level, st from the median', f"{mean([w['c_z'] for w in sel]):+.1f}", f"{mean([w['t_z'] for w in sel]):+.1f}", len(sel))
+            add('contour', f'{label}: level, st from the clone\'s median', f"{mean([w['c_z'] for w in sel]):+.1f}", f"{mean([w['t_z'] for w in sel]):+.1f}", len(sel))
             zc = np.array([w['c_z'] for w in sel]); zt = np.array([w['t_z'] for w in sel])
             add('contour', f'{label}: distance, st (RMS)', None, f'{rms(zt - zc):.2f}')
 
@@ -577,6 +586,17 @@ def measure(names, plan, ref, tr):
     return R, W, names
 
 # ---------------------------------------------------------------- the table
+
+def brief(rows):
+    """The numbers a change is judged by, on one line."""
+    r = {label: (c, t) for _, label, c, t, _ in rows}
+    g = lambda label, i=1: (r.get(label, ('-', '-'))[i] or '-').strip()
+    return (f"word length err {g('   the same with the mean taken out')} r {g('   per syllable of the word')}"
+            f" | pauses same/clone/Tract {g('at the same place / only the clone / only Tract').replace(' ', '')} err {g('pause length error, ms (RMS)')} ms"
+            f" | median {g('F0 median, Hz')} Hz, 5-95% {g('F0 5th to 95th percentile, Hz')}"
+            f" | peak err {g('   peak height error, st (RMS)')} place {g("   the peak's place in the phrase (0 start, 1 end)")} same {g('   on the same word (phrases of 3 words and more)').replace(' of ', '/')}"
+            f" | statement end err {g('statement: end level error, st (RMS)')}"
+            f" | words {g('all words: distance of word levels, st (RMS)')} st, 3 points {g('all words: three points a word, st (RMS) / correlation').replace(' ', '')}, shape {g("   each line's mean taken out: st (RMS) / correlation").replace(' ', '')}")
 
 def split(index):
     """Every third line of each set is held back (the second, fifth, ...: that way both parts have questions)."""
@@ -598,7 +618,7 @@ def read_index():
     return out
 
 def main(argv):
-    settings, tract, lines, sets, out_json, show_words, check = [], 'plan', 'both', None, None, False, None
+    settings, tract, lines, sets, out_json, show_words, check, short = [], 'plan', 'both', None, None, False, None, False
     if argv[:1] == ['--heard-worker']:
         return heard_worker()
     i = 0
@@ -610,6 +630,7 @@ def main(argv):
         elif a == '--sets': sets = argv[i + 1].split(','); i += 1
         elif a == '--json': out_json = argv[i + 1]; i += 1
         elif a == '--words': show_words = True
+        elif a == '--brief': short = True
         elif a == '--align-check': check = argv[i + 1]; i += 1
         elif a in ('-h', '--help'): print(__doc__); return
         else: sys.exit(f'manner.py: {a}?')
@@ -626,11 +647,15 @@ def main(argv):
     if tract == 'plan':
         tr = {n: side_from_plan(p) for n, p in plan.items()}
     else:
-        tr = {n: side_from_audio(a, texts[n]) for n, a in recordings(tract, index).items()}
+        tr = {n: side_from_audio(a, texts[n]) for n, a in recordings(tract, index, listen=False).items()}
     tune, held = split(index)
     cols = {'tune': tune, 'held': held, 'all': [n for n, _ in index]}
     which = ['tune', 'held'] if lines == 'both' else [lines]
     res = {w: measure(cols[w], plan, ref, tr) for w in which}
+    if short:
+        for w in which:
+            print(f'{w}: {brief(res[w][0])}')
+        return
     print(f"clone against Tract ({'its plan' if tract == 'plan' else tract}){' with ' + ' '.join(settings) if settings else ''}")
     if dropped:
         print('dropped (the recogniser did not hear the words): ' + ', '.join(dropped))
@@ -669,12 +694,11 @@ def main(argv):
 def align_check(directory, index, plan):
     """Tract's own audio, its words found as in a recording, against where its plan put them
     (the audio starts 0.1 s before the plan's first phone)."""
-    rec = recordings(directory, index)
+    rec = recordings(directory, index, listen=False)
     ds, de, dd, n_ok, pz = [], [], [], 0, []
     for n, _ in index:
         if n not in rec or len(rec[n]['words']) != len(plan[n]['words']):
             continue
-        n_ok += rec[n]['ok']
         for w, pw in zip(rec[n]['words'], plan[n]['words']):
             ds.append(w[1] - (pw['start'] / 1000 + 0.1)); de.append(w[2] - (pw['end'] / 1000 + 0.1))
             dd.append(math.log(max(w[2] - w[1], 0.02) / max((pw['end'] - pw['start']) / 1000, 0.02)))
@@ -682,7 +706,7 @@ def align_check(directory, index, plan):
         found = {k: b - a for k, a, b in rec[n]['pauses']}
         for k in set(planned) | set(found):
             pz.append((n, k, planned.get(k), found.get(k)))
-    print(f'{len(ds)} words; the recogniser heard {n_ok} of {len(rec)} lines right')
+    print(f'{len(ds)} words in {len(rec)} lines')
     print(f'word starts: found - planned, ms: mean {1000 * mean(ds):+.0f}, sd {1000 * float(np.std(ds)):.0f}')
     print(f'word ends:   mean {1000 * mean(de):+.0f}, sd {1000 * float(np.std(de)):.0f}')
     print(f'word length, log ratio found/planned: mean {mean(dd):+.3f}, sd {float(np.std(dd)):.3f}')
