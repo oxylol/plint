@@ -10,6 +10,13 @@
 //   normals and areas before calculateNormals(), the tile borders before
 //   prepareIntersections()) start as 0/false. They are always written before they are read
 //   by VocalTract.
+// - wasTested of the vertices and edges is the number of the intersecting plane they were last
+//   tested for (`tested_plane`), not a flag that prepareIntersection() clears for every vertex
+//   and edge of the surface (that clearing was a sixth of calculateAll()): the same vertices and
+//   edges are tested for each plane, with the same results.
+// - cut_triangle_once() (Plint's own) is getTriangleIntersection() for a list in which a
+//   triangle comes several times (get_triangle_list() gives every tile's): it says so for the
+//   repeats instead of making the same cut again.
 // - getTriangleIntersection() returns the cut (P0, P1, n) as an Option instead of filling
 //   out-parameters; the C++ leaves them untouched when it returns false.
 // - saveAsObjFile() is the mesh export and is not ported (PORTING.md).
@@ -29,8 +36,8 @@ pub struct Vertex {
     pub associated_corner: [i32; Surface::NUM_ASSOCIATED_TRIANGLES],
     /// Vertex position in relation to a line: -1 = left, +1 = right, 0 = on the line.
     pub reserved: i32,
-    /// Was the vertex position in relation to an intersection line tested?
-    pub was_tested: bool,
+    /// The intersection line (Surface::plane) for which `reserved` was tested (C++: wasTested).
+    pub tested_plane: u32,
 }
 
 /// A triangle defined by three vertices.
@@ -55,8 +62,8 @@ pub struct Edge {
     pub vertex: [i32; 2],
     /// Was the edge intersected by the intersecting plane?
     pub is_intersected: bool,
-    /// Was the edge already tested for an intersection?
-    pub was_tested: bool,
+    /// The intersecting plane (Surface::plane) the edge was tested for (C++: wasTested).
+    pub tested_plane: u32,
     /// Projection of the intersection point on the intersecting plane.
     pub intersection: Point2D,
 }
@@ -113,6 +120,24 @@ pub struct Surface {
     right_line_point: Point2D,
     /// Normalized direction of the intersecting line.
     line_vector: Point2D,
+    /// The number of the intersecting plane: prepare_intersection() counts them (never 0).
+    plane: u32,
+    /// For cut_triangle_once(): the plane each triangle was last cut for, and what the caller
+    /// noted about that cut.
+    triangle_plane: Vec<u32>,
+    triangle_note: Vec<bool>,
+}
+
+/// What cut_triangle_once() found.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum TriangleCut {
+    /// The triangle is not cut by the plane (asked for the first time).
+    None,
+    /// The cut (P0, P1, n) of get_triangle_intersection(), for the first time with this plane.
+    First(Point2D, Point2D, Point2D),
+    /// The triangle was asked for with this plane before: the note of the caller about its cut
+    /// (false if it is not cut).
+    Repeat(bool),
 }
 
 impl Default for Surface {
@@ -167,6 +192,10 @@ impl Surface {
             left_line_point: Point2D::default(),
             right_line_point: Point2D::default(),
             line_vector: Point2D::default(),
+            // Not the 0 that new vertices and edges carry: nothing is tested yet.
+            plane: 1,
+            triangle_plane: Vec::new(),
+            triangle_note: Vec::new(),
         };
         s.init(ribs, rib_points);
         s
@@ -177,6 +206,8 @@ impl Surface {
         self.triangle.clear();
         self.edge.clear();
         self.sequence.clear();
+        self.triangle_plane.clear();
+        self.triangle_note.clear();
 
         self.num_ribs = 0;
         self.num_rib_points = 0;
@@ -211,6 +242,8 @@ impl Surface {
         self.triangle = vec![Triangle::default(); self.num_triangles as usize];
         self.edge = vec![Edge::default(); self.num_edges as usize];
         self.sequence = vec![0; self.num_triangles as usize];
+        self.triangle_plane = vec![0; self.num_triangles as usize];
+        self.triangle_note = vec![false; self.num_triangles as usize];
 
         // The rib and rib point of every vertex.
         for i in 0..nr {
@@ -791,11 +824,18 @@ impl Surface {
     pub fn prepare_intersection(&mut self, q: Point2D, mut v: Point2D) {
         const EPSILON: f64 = 0.000001;
 
-        for vx in self.vertex.iter_mut() {
-            vx.was_tested = false;
-        }
-        for e in self.edge.iter_mut() {
-            e.was_tested = false;
+        // Nothing is tested for the new plane yet.
+        self.plane = self.plane.wrapping_add(1);
+        if self.plane == 0 {
+            // The counter came around: forget the planes of long ago.
+            for vx in self.vertex.iter_mut() {
+                vx.tested_plane = 0;
+            }
+            for e in self.edge.iter_mut() {
+                e.tested_plane = 0;
+            }
+            self.triangle_plane.fill(0);
+            self.plane = 1;
         }
 
         v.normalize(); // The normalization is important!
@@ -814,10 +854,9 @@ impl Surface {
     /// points of the cut line projected onto the plane, and the triangle normal projected onto
     /// the plane; None if the triangle is not cut.
     pub fn get_triangle_intersection(&mut self, index: i32) -> Option<(Point2D, Point2D, Point2D)> {
-        let t = self.triangle[index as usize];
-        let e0 = t.edge[0];
-        let e1 = t.edge[1];
-        let e2 = t.edge[2];
+        let t = &self.triangle[index as usize];
+        let [e0, e1, e2] = t.edge;
+        let tv = t.vertex;
 
         let mut num_intersections = 0;
         let mut q = [Point2D::default(); 3];
@@ -840,9 +879,9 @@ impl Surface {
         }
 
         // The normal vector of the triangle.
-        let v0 = self.vertex[t.vertex[0] as usize].coord;
-        let v1 = self.vertex[t.vertex[1] as usize].coord;
-        let v2 = self.vertex[t.vertex[2] as usize].coord;
+        let v0 = self.vertex[tv[0] as usize].coord;
+        let v1 = self.vertex[tv[1] as usize].coord;
+        let v2 = self.vertex[tv[2] as usize].coord;
 
         let normal = cross_product(&(v1 - v0), &(v2 - v0));
 
@@ -865,24 +904,46 @@ impl Surface {
         }
     }
 
+    /// As get_triangle_intersection(), but once per plane for each triangle: a triangle that was
+    /// asked for with this plane before (a list from get_triangle_list() names a triangle once
+    /// for every tile it lies in) gives TriangleCut::Repeat with the note set for its cut.
+    pub fn cut_triangle_once(&mut self, index: i32) -> TriangleCut {
+        let i = index as usize;
+        if self.triangle_plane[i] == self.plane {
+            return TriangleCut::Repeat(self.triangle_note[i]);
+        }
+        self.triangle_plane[i] = self.plane;
+        self.triangle_note[i] = false;
+        match self.get_triangle_intersection(index) {
+            Some((p0, p1, n)) => TriangleCut::First(p0, p1, n),
+            None => TriangleCut::None,
+        }
+    }
+
+    /// The note cut_triangle_once() gives for the repeats of this triangle's cut.
+    pub fn note_triangle_cut(&mut self, index: i32, note: bool) {
+        self.triangle_note[index as usize] = note;
+    }
+
     /// True if the edge is cut by the intersecting plane (tested once per plane).
     fn get_edge_intersection(&mut self, edge_index: i32) -> bool {
         let ei = edge_index as usize;
-        if self.edge[ei].was_tested {
+        let plane = self.plane;
+        if self.edge[ei].tested_plane == plane {
             return self.edge[ei].is_intersected;
         }
 
-        self.edge[ei].was_tested = true;
+        self.edge[ei].tested_plane = plane;
 
         let v0 = self.edge[ei].vertex[0] as usize;
         let v1 = self.edge[ei].vertex[1] as usize;
 
         // Is each vertex left (-1), right (+1) or (within EPSILON) on (0) the line?
         for vi in [v0, v1] {
-            if !self.vertex[vi].was_tested {
+            if self.vertex[vi].tested_plane != plane {
                 let lv = self.line_vector;
                 let vx = &mut self.vertex[vi];
-                vx.was_tested = true;
+                vx.tested_plane = plane;
                 vx.reserved = 0;
 
                 let mut w = Point2D::new(vx.coord.x - self.left_line_point.x, vx.coord.y - self.left_line_point.y);

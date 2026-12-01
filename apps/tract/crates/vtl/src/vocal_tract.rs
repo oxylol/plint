@@ -36,7 +36,7 @@ use crate::constants::M_PI;
 use crate::geometry::{get_circle_tangent, get_ellipse_tangent, Point2D, Point3D};
 use crate::signal::double_to_int;
 use crate::splines::{BezierCurve3D, LineStrip2D, LineStrip3D, Spline3DCurve};
-use crate::surface::Surface;
+use crate::surface::{Surface, TriangleCut};
 use crate::tube::{Articulator, Tube};
 use crate::xml::{xml_parse_file, xml_parse_string, XmlFailure, XmlHelper, XmlNode};
 use std::fmt;
@@ -260,6 +260,8 @@ pub struct VocalTract {
 
     /// For the fast intersection method.
     intersections_prepared: [bool; VocalTract::NUM_SURFACES],
+    /// get_cross_profiles()'s list of cuts, kept between its calls for its memory only.
+    profile_cuts: Vec<ProfileCut>,
     has_stored_control_params: bool,
     stored_control_params: [f64; VocalTract::NUM_PARAMS],
 }
@@ -292,6 +294,15 @@ fn normalized(mut p: Point2D) -> Point2D {
 }
 
 const NUM_PROFILE_SAMPLES_U: usize = VocalTract::NUM_PROFILE_SAMPLES as usize;
+
+/// A cut of a surface triangle with the plane of a cross-section (get_cross_profiles()).
+#[derive(Clone, Copy, Debug)]
+struct ProfileCut {
+    p0: Point2D,
+    p1: Point2D,
+    n: Point2D,
+    global_surface_index: usize,
+}
 
 impl VocalTract {
     pub const NUM_EPIGLOTTIS_RIBS: i32 = 4;
@@ -456,6 +467,7 @@ impl VocalTract {
             tongue_outline: LineStrip2D::new(),
             epiglottis_outline: LineStrip2D::new(),
             intersections_prepared: [false; VocalTract::NUM_SURFACES],
+            profile_cuts: Vec::new(),
             has_stored_control_params: false,
             stored_control_params: [0.0; VocalTract::NUM_PARAMS],
         };
@@ -4276,6 +4288,51 @@ impl VocalTract {
         }
     }
 
+    /// As for_each_cut() for a caller to whom a cut made a second time changes nothing but a
+    /// count (the tile list names a triangle once for every tile it lies in, and the C++ cuts it
+    /// each time): f(Some((P0, P1, n))) for the first cut of a triangle, which returns whether
+    /// the cut counted, and f(None) for each repeat of a cut that counted.
+    fn for_each_cut_once(
+        &mut self,
+        global_index: usize,
+        p: Point2D,
+        v: Point2D,
+        mut f: impl FnMut(Option<(Point2D, Point2D, Point2D)>) -> bool,
+    ) {
+        const MAX_LIST_ENTRIES: i32 = 1024;
+
+        if MAKE_FASTER_INTERSECTIONS {
+            let mut index_list = [0i32; MAX_LIST_ENTRIES as usize];
+            let mut num_list_entries = 0;
+            self.prepare_surface_intersections(global_index);
+            let s = &mut self.surface[global_index];
+
+            s.prepare_intersection(p, v);
+            // C++: the result is ignored; the tiles beyond MAX_LIST_ENTRIES are left out.
+            s.get_triangle_list(&mut index_list, &mut num_list_entries, MAX_LIST_ENTRIES);
+
+            for &triangle in index_list.iter().take(num_list_entries as usize) {
+                match s.cut_triangle_once(triangle) {
+                    TriangleCut::None => {}
+                    TriangleCut::First(p0, p1, n) => {
+                        if f(Some((p0, p1, n))) {
+                            s.note_triangle_cut(triangle, true);
+                        }
+                    }
+                    TriangleCut::Repeat(counted) => {
+                        if counted {
+                            f(None);
+                        }
+                    }
+                }
+            }
+        } else {
+            self.for_each_cut(global_index, p, v, |p0, p1, n| {
+                f(Some((p0, p1, n)));
+            });
+        }
+    }
+
     /// Calls f(P0, P1, n) for every cut of the surface with the plane through P with the
     /// direction v, in the order of the C++ (with the tile list, or all triangles).
     fn for_each_cut(
@@ -4371,15 +4428,13 @@ impl VocalTract {
 
         const MAX_CUTS: usize = 2048;
 
-        #[derive(Clone, Copy)]
-        struct Cut {
-            p0: Point2D,
-            p1: Point2D,
-            n: Point2D,
-            global_surface_index: usize,
-        }
-
-        let mut cut: Vec<Cut> = Vec::with_capacity(MAX_CUTS);
+        // The cuts, each once: a cut that the C++ makes again (see for_each_cut_once()) finds the
+        // profiles and the extremes of the teeth and lips below as its first time left them, or
+        // lower (higher) from cuts of the same surface in between, and changes nothing. Only its
+        // place in the C++ list counts, for MAX_CUTS.
+        let mut cut = std::mem::take(&mut self.profile_cuts);
+        cut.clear();
+        let mut num_cuts_cpp = 0;
 
         // Initialize all profile values.
         for i in 0..N {
@@ -4391,14 +4446,24 @@ impl VocalTract {
         // epiglottis: these are formed after the tongue, so they are not valid yet.
         for &global_index in PROFILE_SURFACE_INDEX.iter() {
             if consider_tongue || ((global_index != V::UVULA) && (global_index != V::EPIGLOTTIS)) {
-                self.for_each_cut(global_index, p, v, |p0, p1, n| {
-                    if (cut.len() < MAX_CUTS)
-                        && (p0.y < V::MAX_PROFILE_VALUE)
-                        && (p1.y < V::MAX_PROFILE_VALUE)
-                        && (p1.y > V::MIN_PROFILE_VALUE)
-                        && (p1.y > V::MIN_PROFILE_VALUE)
-                    {
-                        cut.push(Cut { p0, p1, n, global_surface_index: global_index });
+                self.for_each_cut_once(global_index, p, v, |c| match c {
+                    Some((p0, p1, n)) => {
+                        let counts = (num_cuts_cpp < MAX_CUTS)
+                            && (p0.y < V::MAX_PROFILE_VALUE)
+                            && (p1.y < V::MAX_PROFILE_VALUE)
+                            && (p1.y > V::MIN_PROFILE_VALUE)
+                            && (p1.y > V::MIN_PROFILE_VALUE);
+                        if counts {
+                            cut.push(ProfileCut { p0, p1, n, global_surface_index: global_index });
+                            num_cuts_cpp += 1;
+                        }
+                        counts
+                    }
+                    None => {
+                        if num_cuts_cpp < MAX_CUTS {
+                            num_cuts_cpp += 1;
+                        }
+                        false
                     }
                 });
             }
@@ -4506,6 +4571,8 @@ impl VocalTract {
                 }
             }
         }
+
+        self.profile_cuts = cut;
 
         // Mark invalid profile values as such.
         for i in 0..N2 {
@@ -4686,11 +4753,15 @@ impl VocalTract {
             let mut tongue_profile = [-EXTREME; N];
             let mut tongue_profile_surface = [-1i32; N];
 
-            self.for_each_cut(V::TONGUE, p, v, |p0, p1, n| {
-                if n.y >= 0.0 {
-                    let tongue = V::TONGUE as i32;
-                    V::insert_lower_profile_line(p0, p1, tongue, &mut tongue_profile, &mut tongue_profile_surface);
+            // A line put in a second time changes nothing: each cut once.
+            self.for_each_cut_once(V::TONGUE, p, v, |c| {
+                if let Some((p0, p1, n)) = c {
+                    if n.y >= 0.0 {
+                        let tongue = V::TONGUE as i32;
+                        V::insert_lower_profile_line(p0, p1, tongue, &mut tongue_profile, &mut tongue_profile_surface);
+                    }
                 }
+                false
             });
 
             for tp in tongue_profile.iter_mut() {
