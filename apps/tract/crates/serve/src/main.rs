@@ -7,6 +7,7 @@
 //!   TRACT_JOBS        renders at once (1); up to 4 more wait in line, the rest get a 503
 //!   TRACT_THREADS     synthesis threads a render (3; 0 is the voice's own choice)
 //!   TRACT_DEV_THEME   scratch servers only: theme/ served as /_plint/ and slipped into the page
+//! and, with the stand-in voice only, TRACT_STANDIN_MS and TRACT_STANDIN_RTF (`standin.rs`).
 
 mod app;
 mod engine;
@@ -117,10 +118,8 @@ fn serve(app: &App, mut stream: TcpStream) {
     let _ = stream.set_nodelay(true);
     match http::read_request(&mut stream) {
         Ok(req) => {
-            let answer = {
-                let s = &stream;
-                app.handle(&req, &|| http::client_gone(s))
-            };
+            // a whole answer comes back to be written; a streamed one has gone out already
+            let answer = app.handle(&req, &stream);
             if let Some(r) = answer {
                 let _ = http::write_response(&mut stream, &r, req.method == "HEAD");
             }

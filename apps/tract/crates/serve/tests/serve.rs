@@ -59,6 +59,19 @@ impl Server {
     fn log(&self) -> String {
         self.log.lock().unwrap().clone()
     }
+
+    /// Whether the log says this, now or within two seconds (its lines come through a pipe and a
+    /// thread, a moment after the answer they belong to).
+    fn logged(&self, what: &str) -> bool {
+        let t0 = Instant::now();
+        while !self.log().contains(what) {
+            if t0.elapsed() > Duration::from_secs(2) {
+                return false;
+            }
+            thread::sleep(Duration::from_millis(10));
+        }
+        true
+    }
 }
 
 impl Drop for Server {
@@ -146,6 +159,86 @@ fn unbase64(s: &str) -> Vec<u8> {
     out
 }
 
+/// A streamed answer, read piece by piece as it comes.
+struct Live {
+    r: BufReader<TcpStream>,
+    t0: Instant,
+    status: u16,
+    headers: Vec<(String, String)>,
+    /// The body ended with its closing chunk (not just a closed connection).
+    ended: bool,
+}
+
+impl Live {
+    /// Send a POST and read the head of the answer.
+    fn open(port: u16, path: &str, body: &str) -> Live {
+        let mut s = TcpStream::connect(("127.0.0.1", port)).unwrap();
+        s.set_read_timeout(Some(Duration::from_secs(60))).unwrap();
+        let t0 = Instant::now();
+        s.write_all(format!("POST {path} HTTP/1.1\r\nHost: x\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}", body.len()).as_bytes()).unwrap();
+        let mut r = BufReader::new(s);
+        let mut head = Vec::new();
+        while !head.ends_with(b"\r\n\r\n") {
+            let mut line = Vec::new();
+            assert!(r.read_until(b'\n', &mut line).unwrap() > 0, "the head was cut: {:?}", String::from_utf8_lossy(&head));
+            head.extend(line);
+        }
+        let p = parse(&head);
+        Live { r, t0, status: p.status, headers: p.headers, ended: false }
+    }
+
+    fn header(&self, k: &str) -> Option<&str> {
+        self.headers.iter().find(|(n, _)| n.eq_ignore_ascii_case(k)).map(|(_, v)| v.as_str())
+    }
+
+    /// The next chunk and when it came; `None` at the end of the body.
+    fn chunk(&mut self) -> Option<(Duration, Vec<u8>)> {
+        let mut size = String::new();
+        if self.r.read_line(&mut size).unwrap_or(0) == 0 {
+            return None;
+        }
+        let n = usize::from_str_radix(size.trim(), 16).unwrap_or_else(|_| panic!("not a chunk size: {size:?}"));
+        let mut data = vec![0u8; n + 2];
+        self.r.read_exact(&mut data).ok()?;
+        assert_eq!(&data[n..], b"\r\n");
+        data.truncate(n);
+        if n == 0 {
+            self.ended = true;
+            return None;
+        }
+        Some((self.t0.elapsed(), data))
+    }
+
+    /// Every chunk that is left.
+    fn rest(&mut self) -> Vec<(Duration, Vec<u8>)> {
+        std::iter::from_fn(|| self.chunk()).collect()
+    }
+}
+
+/// A stream's body in its three parts: the first line, the PCM (as much as came), the last line.
+fn stream_parts(body: &[u8]) -> (Value, Vec<u8>, Option<Value>) {
+    let nl = body.iter().position(|&c| c == b'\n').expect("no first line");
+    let first: Value = serde_json::from_slice(&body[..nl]).expect("the first line is not JSON");
+    let want = first["frames"].as_u64().expect("no frames in the first line") as usize * 4;
+    let rest = &body[nl + 1..];
+    let pcm = rest[..want.min(rest.len())].to_vec();
+    let last = (rest.len() > want).then(|| serde_json::from_slice(&rest[want..]).expect("the last line is not JSON"));
+    (first, pcm, last)
+}
+
+fn joined(chunks: &[(Duration, Vec<u8>)]) -> Vec<u8> {
+    chunks.iter().flat_map(|(_, c)| c.iter().copied()).collect()
+}
+
+/// One channel of interleaved 16-bit stereo, as the bytes a mono WAV would hold.
+fn channel(pcm: &[u8], ch: usize) -> Vec<u8> {
+    pcm.chunks_exact(4).flat_map(|f| [f[ch * 2], f[ch * 2 + 1]]).collect()
+}
+
+fn say_body(text: &str) -> String {
+    serde_json::json!({ "text": text }).to_string()
+}
+
 const LINE: &str = "There are no strings on me.";
 const DAISY: &str = "<sing tempo=100 time=3/4>\nDai-sy(G3:3 | E3:3) | Dai-sy(C3:3 | G2:3)\n</sing>";
 
@@ -179,7 +272,7 @@ fn say_gives_a_wav_with_its_times() {
     let audio: u64 = r.header("x-tract-audio-ms").unwrap().parse().unwrap();
     assert_eq!(audio, (n as f64 * 1000.0 / 44100.0).round() as u64);
     let _: u64 = r.header("x-tract-render-ms").unwrap().parse().unwrap();
-    assert!(s.log().contains(&format!("say: {} chars", LINE.len())), "{}", s.log());
+    assert!(s.logged(&format!("say: {} chars", LINE.len())), "{}", s.log());
 }
 
 #[test]
@@ -404,9 +497,221 @@ fn renders_at_once_give_the_same_sound_as_one_alone() {
     }
 }
 
+#[test]
+fn a_stream_is_the_plan_then_both_sounds_then_the_times() {
+    let s = Server::start(&[]);
+    let mut l = Live::open(s.port, "/api/say?stream=1", &say_body(LINE));
+    assert_eq!(l.status, 200);
+    assert_eq!(l.header("content-type"), Some("application/x-tract-stream"));
+    assert_eq!(l.header("transfer-encoding"), Some("chunked"));
+    assert_eq!(l.header("cache-control"), Some("no-store"));
+    assert!(l.header("content-length").is_none());
+    let chunks = l.rest();
+    assert!(l.ended, "the body ends with its closing chunk");
+    // the first chunk is the first line and nothing else: it left before any sound was made
+    assert_eq!(chunks[0].1.last(), Some(&b'\n'));
+    assert_eq!(chunks[0].1.iter().filter(|&&c| c == b'\n').count(), 1);
+    let body = joined(&chunks);
+    let (first, pcm, last) = stream_parts(&body);
+    let frames = first["frames"].as_u64().unwrap() as usize;
+    assert!(frames > 44100 / 2, "half a second at least: {frames}");
+    assert_eq!(pcm.len(), frames * 4, "exactly the frames that were announced");
+    assert_eq!(first["channels"], 2);
+    assert_eq!(first["sample_rate"], 44100);
+    assert_eq!(first["f0_rate"], 400);
+    assert_eq!(first["duration_ms"].as_f64().unwrap(), (frames as f64 * 1000.0 / 44100.0).round());
+    assert_eq!(first["waited_ms"], 0);
+    assert!(first.get("render_ms").is_none() && first.get("wav").is_none());
+    assert!(!first["f0_hz"].as_array().unwrap().is_empty());
+    let words: Vec<&str> = first["phones"].as_array().unwrap().iter().map(|p| p["word"].as_str().unwrap()).collect();
+    assert!(words.iter().any(|w| w.eq_ignore_ascii_case("strings")), "{words:?}");
+    let last = last.expect("the last line");
+    assert_eq!(last["frames"].as_u64(), Some(frames as u64));
+    assert!(last["render_ms"].is_u64() && last["waited_ms"].is_u64(), "{last}");
+    // the sound leaves in pieces of 50 ms at most
+    for (_, c) in &chunks[1..chunks.len() - 1] {
+        assert!(c.len() <= 2205 * 4, "a piece of {} bytes", c.len());
+        assert_eq!(c.len() % 4, 0);
+    }
+    // left is the throat alone and right is with the effect: the whole-file answers of each kind
+    let dry = post(s.port, "/api/say", &serde_json::json!({ "text": LINE, "effect": false }).to_string());
+    let wet = post(s.port, "/api/say", &serde_json::json!({ "text": LINE, "effect": true }).to_string());
+    assert_eq!(wav_shape(&dry.body), (44100, 1, 16, frames));
+    assert!(dry.body[44..] == channel(&pcm, 0)[..], "left is not the dry WAV");
+    assert!(wet.body[44..] == channel(&pcm, 1)[..], "right is not the wet WAV");
+    // the effect is on unless it is switched off, on Ultron's route too
+    assert!(post(s.port, "/api/say", &say_body(LINE)).body == wet.body);
+    assert!(post(s.port, "/v1/audio/speech", &serde_json::json!({ "input": LINE }).to_string()).body == wet.body);
+    assert!(post(s.port, "/v1/audio/speech", &serde_json::json!({ "input": LINE, "effect": false }).to_string()).body == dry.body);
+    assert!(s.logged(&format!("stream: {} chars", LINE.len())), "{}", s.log());
+    assert_eq!(get(s.port, "/health").json()["running"], 0);
+}
+
+#[test]
+fn a_stream_is_refused_before_its_first_byte_like_any_answer() {
+    let s = Server::start(&[]);
+    let p = s.port;
+    let r = post(p, "/api/say?stream=1", &say_body("Hello.\n<sing tempo=90>\nday(G3) hold(C3 D3)\n</sing>"));
+    assert_eq!(r.status, 400);
+    assert_eq!(r.header("content-type"), Some("application/json; charset=utf-8"));
+    assert!(r.header("content-length").is_some() && r.header("transfer-encoding").is_none());
+    assert_eq!((r.json()["line"].as_u64(), r.json()["column"].as_u64()), (Some(3), Some(9)));
+    assert_eq!(post(p, "/api/say?stream=1", &say_body(&"ö".repeat(1001))).status, 413);
+    assert_eq!(post(p, "/api/say?stream=1", "{not json").status, 400);
+    assert_eq!(post(p, "/api/say?stream=1", r#"{"text":"hi","effect":"on"}"#).status, 400);
+    assert_eq!(post(p, "/api/say", r#"{"text":"hi","effect":1}"#).status, 400);
+    assert_eq!(post(p, "/v1/audio/speech", r#"{"input":"hi","effect":"no"}"#).status, 400);
+    assert_eq!(request(p, "GET", "/api/say?stream=1", "").status, 405);
+    assert_eq!(get(p, "/health").json()["running"], 0);
+}
+
+#[test]
+fn a_client_without_chunks_gets_the_stream_to_the_close() {
+    let s = Server::start(&[]);
+    let body = say_body("Hello there.");
+    let r = raw(s.port, format!("POST /api/say?stream=1 HTTP/1.0\r\nContent-Length: {}\r\n\r\n{body}", body.len()).as_bytes());
+    assert_eq!(r.status, 200);
+    assert!(r.header("transfer-encoding").is_none());
+    let (first, pcm, last) = stream_parts(&r.body);
+    assert_eq!(pcm.len() as u64, first["frames"].as_u64().unwrap() * 4);
+    assert!(last.is_some());
+}
+
 #[cfg(all(feature = "standin", not(feature = "voice")))]
 mod slow_voice {
     use super::*;
+
+    /// About three seconds of humming.
+    const LONG: &str = "Everyone creates the thing they dread. Men of peace create engines of war.";
+
+    #[test]
+    fn the_plan_comes_at_once_and_the_sound_as_it_is_made() {
+        let s = Server::start(&[("TRACT_STANDIN_MS", "600")]);
+        // half a second of work a second of audio, after the 600 ms before the first sample
+        let mut l = Live::open(s.port, "/api/say?stream=1", &say_body(&format!("<standin-rtf=0.5>{LONG}")));
+        let (at_plan, first) = l.chunk().unwrap();
+        assert!(at_plan < Duration::from_millis(400), "the plan came after {at_plan:?}");
+        let (first, _, _) = stream_parts(&first);
+        let audio = Duration::from_millis(first["duration_ms"].as_u64().unwrap());
+        assert!(audio > Duration::from_secs(2), "{audio:?}");
+        assert_eq!(get(s.port, "/health").json()["running"], 1, "the stream has its place while it is made");
+        let pieces = l.rest();
+        assert!(l.ended);
+        let (at_first, at_last) = (pieces[0].0, pieces[pieces.len() - 1].0);
+        assert!(at_first >= Duration::from_millis(600) && at_first < Duration::from_millis(900), "the first sound came after {at_first:?}");
+        // the sound is spread over the time it takes to make, not held back to the end
+        let spread = at_last - at_first;
+        assert!(spread > audio.mul_f64(0.4) && spread < audio.mul_f64(0.8), "{spread:?} for {audio:?}");
+        let half = pieces.iter().position(|(t, _)| *t > at_first + spread / 2).unwrap();
+        assert!(half > pieces.len() / 3 && half < pieces.len() * 2 / 3, "piece {half} of {} at half time", pieces.len());
+        assert_eq!(get(s.port, "/health").json()["running"], 0);
+    }
+
+    #[test]
+    fn the_two_sounds_of_the_stand_in_differ() {
+        let s = Server::start(&[]);
+        let body = joined(&Live::open(s.port, "/api/say?stream=1", &say_body(LINE)).rest());
+        let (_, pcm, _) = stream_parts(&body);
+        assert!(channel(&pcm, 0) != channel(&pcm, 1));
+        let dry = post(s.port, "/api/say", &serde_json::json!({ "text": LINE, "effect": false }).to_string());
+        assert!(dry.body != post(s.port, "/api/say", &say_body(LINE)).body);
+    }
+
+    #[test]
+    fn a_client_that_leaves_a_stream_stops_the_render_and_frees_its_place() {
+        let s = Server::start(&[("TRACT_JOBS", "1")]);
+        // as slow as it plays: three seconds, if nobody stopped it
+        let mut l = Live::open(s.port, "/api/say?stream=1", &say_body(&format!("<standin-rtf=1>{LONG}")));
+        for _ in 0..4 {
+            l.chunk().unwrap();
+        }
+        assert_eq!(get(s.port, "/health").json()["running"], 1);
+        drop(l);
+        let t0 = Instant::now();
+        while get(s.port, "/health").json()["running"] != 0 && t0.elapsed() < Duration::from_secs(2) {
+            thread::sleep(Duration::from_millis(10));
+        }
+        assert!(t0.elapsed() < Duration::from_millis(600), "the place was held for {:?} after the client left", t0.elapsed());
+        assert!(s.logged("the client left after 0."), "{}", s.log());
+        assert!(s.logged("the render stopped"), "{}", s.log());
+        let r = post(s.port, "/api/say", &say_body("Still here."));
+        assert_eq!((r.status, r.header("x-tract-waited-ms")), (200, Some("0")));
+    }
+
+    #[test]
+    fn a_stream_keeps_its_place_until_it_ends() {
+        let s = Server::start(&[("TRACT_JOBS", "1")]);
+        let port = s.port;
+        let mut l = Live::open(port, "/api/say?stream=1", &say_body(&format!("<standin-rtf=0.4>{LONG}")));
+        let plan_line = l.chunk().unwrap().1;
+        // one behind it waits for the whole stream, and a stream behind that says how long it waited
+        let behind = thread::spawn(move || post(port, "/api/plan", &say_body("Behind.")).json());
+        thread::sleep(Duration::from_millis(100));
+        let mut second = Live::open(port, "/api/say?stream=1", &say_body("And one more."));
+        let body = [plan_line, joined(&l.rest())].concat();
+        let (first, _, last) = stream_parts(&body);
+        let took = last.unwrap()["render_ms"].as_u64().unwrap();
+        assert!(took > 800, "{took}");
+        assert_eq!(first["waited_ms"], 0);
+        let waited = behind.join().unwrap()["waited_ms"].as_u64().unwrap();
+        assert!(waited > 500 && waited <= took + 200, "waited {waited} of {took}");
+        let (first2, pcm2, last2) = stream_parts(&joined(&second.rest()));
+        // it came 100 ms after the one behind, so it waited that much less, and then for that one too
+        let waited2 = first2["waited_ms"].as_u64().unwrap();
+        assert!(waited2 > 500 && waited2 + 250 > waited, "the second stream waited {waited2}, the one before it {waited}");
+        assert_eq!(pcm2.len() as u64, first2["frames"].as_u64().unwrap() * 4);
+        assert_eq!(last2.unwrap()["waited_ms"], first2["waited_ms"]);
+    }
+
+    #[test]
+    fn a_full_line_refuses_a_stream_with_a_503() {
+        let s = Server::start(&[("TRACT_JOBS", "1"), ("TRACT_STANDIN_MS", "600")]);
+        let hs = spam(s.port, 5);
+        thread::sleep(Duration::from_millis(250));
+        let r = post(s.port, "/api/say?stream=1", &say_body("One too many."));
+        assert_eq!(r.status, 503);
+        assert_eq!(r.header("retry-after"), Some("5"));
+        assert!(r.json()["error"].as_str().unwrap().starts_with("busy"));
+        for h in hs {
+            assert_eq!(h.join().unwrap().0, 200);
+        }
+    }
+
+    #[test]
+    fn a_voice_that_fails_halfway_ends_the_stream_short() {
+        let s = Server::start(&[("TRACT_JOBS", "1")]);
+        let mut l = Live::open(s.port, "/api/say?stream=1", &say_body(&format!("<standin-panic-mid>{LONG}")));
+        assert_eq!(l.status, 200);
+        let body = joined(&l.rest());
+        assert!(l.ended, "the body is closed, not torn");
+        let (first, pcm, last) = stream_parts(&body);
+        let want = first["frames"].as_u64().unwrap() as usize * 4;
+        assert!(pcm.len() < want && pcm.len() > want / 3 && pcm.len() % 4 == 0, "{} of {want}", pcm.len());
+        assert!(last.is_none());
+        assert!(s.logged("cut short after"), "{}", s.log());
+        // before the first sample: the plan and nothing after it
+        let (_, pcm, last) = stream_parts(&joined(&Live::open(s.port, "/api/say?stream=1", &say_body("<standin-panic>")).rest()));
+        assert!(pcm.is_empty() && last.is_none());
+        // a whole answer has not gone out yet, so it can still say 500
+        assert_eq!(post(s.port, "/api/say", &say_body(&format!("<standin-panic-mid>{LONG}"))).status, 500);
+        assert_eq!(get(s.port, "/health").json()["running"], 0);
+        assert_eq!(post(s.port, "/api/say?stream=1", &say_body("Still here.")).status, 200);
+    }
+
+    #[test]
+    fn a_stall_in_the_voice_is_a_gap_in_the_stream_and_nothing_else() {
+        let s = Server::start(&[]);
+        let mut l = Live::open(s.port, "/api/say?stream=1", &say_body(&format!("<standin-stall=400>{LINE}")));
+        let chunks = l.rest();
+        let gap = chunks.windows(2).map(|w| w[1].0 - w[0].0).max().unwrap();
+        assert!(gap >= Duration::from_millis(380), "{gap:?}");
+        let (first, pcm, last) = stream_parts(&joined(&chunks));
+        assert_eq!(pcm.len() as u64, first["frames"].as_u64().unwrap() * 4);
+        assert!(last.is_some() && l.ended);
+        // the marks are not said: the same sound as the line without them
+        let plain = joined(&Live::open(s.port, "/api/say?stream=1", &say_body(LINE)).rest());
+        assert!(stream_parts(&plain).1 == pcm);
+    }
 
     fn spam(port: u16, n: usize) -> Vec<thread::JoinHandle<(u16, Instant)>> {
         (0..n).map(|i| {

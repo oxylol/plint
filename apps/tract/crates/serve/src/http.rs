@@ -1,6 +1,7 @@
 //! A small HTTP/1.1 layer on std's sockets: one request per connection (every response says
-//! `Connection: close`), bodies by Content-Length only, hard limits on the head, the body and the
-//! time a client may take to send them.
+//! `Connection: close`), request bodies by Content-Length only, hard limits on the head, the body
+//! and the time a client may take to send them. An answer is whole (`Response`, with its
+//! Content-Length) or streamed (`Streamed`: chunked, each piece sent as it is made).
 
 use std::io::{self, Read, Write};
 use std::net::{Shutdown, TcpStream};
@@ -15,6 +16,8 @@ pub const REQUEST_TIME: Duration = Duration::from_secs(20);
 pub const READ_GAP: Duration = Duration::from_secs(10);
 /// Longest a single write may block (a client that stops reading the WAV).
 pub const WRITE_TIME: Duration = Duration::from_secs(60);
+/// The same for a piece of a streamed answer: the render waits on it, and so does the line.
+pub const STREAM_WRITE_TIME: Duration = Duration::from_secs(15);
 
 pub struct Request {
     pub method: String,
@@ -25,6 +28,8 @@ pub struct Request {
     /// Header names in lower case.
     pub headers: Vec<(String, String)>,
     pub body: Vec<u8>,
+    /// Asked in HTTP/1.0, which has no chunked answers.
+    pub http10: bool,
 }
 
 impl Request {
@@ -134,7 +139,7 @@ pub fn read_request(stream: &mut TcpStream) -> Result<Request, ReadError> {
     }
     let (raw_path, query) = target.split_once('?').unwrap_or((target, ""));
     let path = percent_decode(raw_path).ok_or(ReadError::Bad("the path is not valid percent-encoded UTF-8"))?;
-    let (method, query) = (method.to_string(), query.to_string());
+    let (method, query, http10) = (method.to_string(), query.to_string(), version == "HTTP/1.0");
 
     let mut headers = Vec::new();
     for l in lines {
@@ -178,7 +183,7 @@ pub fn read_request(stream: &mut TcpStream) -> Result<Request, ReadError> {
         }
     }
     body.truncate(length);
-    Ok(Request { method, path, query, headers, body })
+    Ok(Request { method, path, query, headers, body, http10 })
 }
 
 /// Percent-decode; `None` if an escape is broken or the result is not UTF-8. "+" stays "+".
@@ -261,6 +266,60 @@ pub fn write_response(stream: &mut TcpStream, r: &Response, head_only: bool) -> 
         stream.write_all(&r.body)?;
     }
     stream.flush()
+}
+
+/// A streamed answer: the head goes out at once, then each piece as it is made, as a chunk of
+/// its own (HTTP/1.1 chunked; a 1.0 client gets the bare bytes and the close as the end).
+/// `finish` ends the body properly; it is for the caller to say in the body itself whether it
+/// is all there (the stream of /api/say announces its length first and closes with a last line).
+pub struct Streamed<'a> {
+    out: &'a TcpStream,
+    chunked: bool,
+    piece: Vec<u8>,
+}
+
+impl<'a> Streamed<'a> {
+    /// Send the head. `headers` as for a `Response` (the Content-Type among them).
+    pub fn start(stream: &'a TcpStream, status: u16, headers: &[(&str, String)], http10: bool) -> io::Result<Streamed<'a>> {
+        stream.set_write_timeout(Some(STREAM_WRITE_TIME))?;
+        let mut head = format!("HTTP/1.1 {} {}\r\n", status, reason(status));
+        for (k, v) in headers {
+            head.push_str(k);
+            head.push_str(": ");
+            head.push_str(v);
+            head.push_str("\r\n");
+        }
+        if !http10 {
+            head.push_str("Transfer-Encoding: chunked\r\n");
+        }
+        head.push_str("X-Content-Type-Options: nosniff\r\nConnection: close\r\n\r\n");
+        let mut out = stream;
+        out.write_all(head.as_bytes())?;
+        Ok(Streamed { out: stream, chunked: !http10, piece: Vec::new() })
+    }
+
+    /// Send a piece now, in one write. An empty piece is nothing (it would end a chunked body).
+    pub fn send(&mut self, data: &[u8]) -> io::Result<()> {
+        if data.is_empty() {
+            return Ok(());
+        }
+        if !self.chunked {
+            return self.out.write_all(data);
+        }
+        self.piece.clear();
+        self.piece.extend_from_slice(format!("{:x}\r\n", data.len()).as_bytes());
+        self.piece.extend_from_slice(data);
+        self.piece.extend_from_slice(b"\r\n");
+        self.out.write_all(&self.piece)
+    }
+
+    /// The end of the body.
+    pub fn finish(mut self) -> io::Result<()> {
+        if self.chunked {
+            self.out.write_all(b"0\r\n\r\n")?;
+        }
+        self.out.flush()
+    }
 }
 
 /// Close after a response: stop sending, then drain what the client may still be sending (a body

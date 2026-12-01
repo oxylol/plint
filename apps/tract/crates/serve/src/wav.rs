@@ -17,10 +17,15 @@ pub fn wav16(samples: &[f64], rate: u32) -> Vec<u8> {
     b.extend_from_slice(b"data");
     b.extend_from_slice(&data.to_le_bytes());
     for &s in samples {
-        let s = if s.is_finite() { s.clamp(-1.0, 1.0) } else { 0.0 };
-        b.extend_from_slice(&((s * 32767.0).round() as i16).to_le_bytes());
+        b.extend_from_slice(&s16(s).to_le_bytes());
     }
     b
+}
+
+/// A sample in -1..1 as 16 bits (anything outside is clipped, NaN is silence).
+pub fn s16(s: f64) -> i16 {
+    let s = if s.is_finite() { s.clamp(-1.0, 1.0) } else { 0.0 };
+    (s * 32767.0).round() as i16
 }
 
 const B64: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
