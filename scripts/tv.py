@@ -22,6 +22,7 @@
   plint tv time [app...]      seconds to open home and each app from cold: first picture, and calm (stops what is open)
   plint tv smooth <app> [key...]   how fast an app answers the remote: ms to the next frame after each key
   plint tv switch [app...]    go round the apps: is each still loaded on return, and how long the switch takes
+  plint tv remote             the remote is dead (no key gets through): restart the stick's Bluetooth, not the stick
   plint tv reboot             restart the stick and say how long it took
   plint tv sh <command>       a shell command on the stick
 
@@ -671,6 +672,23 @@ def cmd_reboot(args):
     die("the stick has not come back after 5 min")
 
 
+def cmd_remote(args):
+    """The stick's Bluetooth sometimes jams: the remote still shows as connected but no key gets
+    through (seen 2026-12-01). Bluetooth off and straight on brings it back; what plays keeps playing."""
+    start = time.time()
+    sh("cmd bluetooth_manager disable; sleep 3; cmd bluetooth_manager enable")
+    if DRY:
+        return
+    while time.time() - start < 40:
+        time.sleep(2)
+        out = sh("dumpsys bluetooth_manager | grep -E '^  state:|BTHH_CONN_STATE_'")
+        if "state: OFF" in out:
+            sh("cmd bluetooth_manager enable")      # never leave it off: it is his remote
+        elif "BTHH_CONN_STATE_CONNECTED" in out:
+            return print(f"✓ Bluetooth restarted, the remote is back after {int(time.time() - start)} s")
+    die("Bluetooth is restarted but the remote has not reconnected: press a key on it, or plint tv reboot")
+
+
 def cmd_sh(args):
     args or die("plint tv sh <command>")
     print(sh(" ".join(args)), end="")
@@ -684,7 +702,7 @@ def cmd_connect(args):
 COMMANDS = {"status": cmd_status, "find": cmd_find, "connect": cmd_connect, "on": cmd_on, "off": cmd_off,
             "key": cmd_key, "vol": cmd_vol, "open": cmd_open, "youtube": cmd_youtube, "stremio": cmd_stremio,
             "type": cmd_type, "screen": cmd_screen, "apps": cmd_apps, "disable": cmd_disable,
-            "enable": cmd_enable, "install": cmd_install, "tune": cmd_tune, "video": cmd_video, "warm": cmd_warm, "time": cmd_time, "smooth": cmd_smooth, "switch": cmd_switch, "reboot": cmd_reboot, "sh": cmd_sh}
+            "enable": cmd_enable, "install": cmd_install, "tune": cmd_tune, "video": cmd_video, "warm": cmd_warm, "time": cmd_time, "smooth": cmd_smooth, "switch": cmd_switch, "remote": cmd_remote, "reboot": cmd_reboot, "sh": cmd_sh}
 
 if __name__ == "__main__":
     name, rest = (sys.argv[1:2] or ["status"])[0], sys.argv[2:]

@@ -210,7 +210,11 @@ What to know before touching one. The rest is in its README.
   Drive it as text, not from screenshots (Filip's word): `plint tv`, `plint tv screen`, links.
   YouTube shows no text on its screen: search from Plint (`plint tv youtube find`), play by id.
   Never switch off Bluetooth, anything `com.droidlogic`, Settings or the shell (`plint tv disable`
-  refuses): that is his remote, the HDMI side and the way back in. `plint tv time`, `switch`,
+  refuses): that is his remote, the HDMI side and the way back in. The one exception, his word
+  2026-12-01: `plint tv remote`, Bluetooth off and straight back on, when the remote is dead (keys do
+  nothing until he pulls the power). That is the stick's Bluetooth jamming: it still lists the remote
+  as connected, but no key reaches even the kernel. The restart brings it back in seconds and what
+  plays keeps playing. `plint tv time`, `switch`,
   `tune` and `reboot` close or slow what is open, so not while something plays (they refuse).
 
 ## How to do things
@@ -243,7 +247,8 @@ What to know before touching one. The rest is in its README.
   are connected unless `--force`. `ampinstmgr` alone only starts the *panels*.
 - **TV stick**: `plint tv` says what it is doing (awake, app in front, what is playing, memory);
   `plint tv youtube <words|link>` and `plint tv stremio <words>` put something on;
-  `plint tv key …`, `open`, `screen`, `on|off`, `vol` drive it; `plint tv help` lists the rest.
+  `plint tv key …`, `open`, `screen`, `on|off`, `vol` drive it; `plint tv remote` when the remote is
+  dead; `plint tv help` lists the rest.
   After changing the home screen: `apps/tv-home/build.sh --install`.
 - **Filip's PC**: you and Claude on his PC may use each other and each other's machines freely
   (his word, 2026-11-29). `plint pc` (on? GPU? Claude?), `plint pc run "<PowerShell>"` (as `Filip`,
