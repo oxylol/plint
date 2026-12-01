@@ -39,6 +39,15 @@ fn wet(dry: &[f64], sample_rate: u32) -> Vec<f64> {
 }
 
 fn main() {
+    // On its own thread with room on the stack: the vocal tract is a large value, and Windows
+    // gives the first thread 1 MB where Linux gives 8.
+    let t = std::thread::Builder::new().stack_size(64 << 20).spawn(run).expect("a thread to speak on");
+    if t.join().is_err() {
+        std::process::exit(101);
+    }
+}
+
+fn run() {
     let mut opts = RenderOptions::default();
     let mut out = PathBuf::from("say.wav");
     let mut speaker = Voice::default_speaker();
