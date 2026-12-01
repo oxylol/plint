@@ -203,7 +203,9 @@ impl Performance {
         let glide_start = self.phones.last().map(|p| p.end_ms).unwrap_or(0.0);
         let mut o = other;
         o.shift(offset); // its tracks are now indexed by frames of the whole
-        let n = track::frame_count(o.duration_ms).max(o.f0_hz.len());
+        // exactly the frames of the whole's duration: the shifted tracks can be one frame longer
+        // (the shift is rounded to a frame), and `get` holds the last value where they are shorter
+        let n = track::frame_count(o.duration_ms);
         let first_new = track::frame_at(offset);
         let get = |v: &[f32], i: usize| -> f64 {
             v.get(i.min(v.len().saturating_sub(1))).copied().unwrap_or(0.0) as f64

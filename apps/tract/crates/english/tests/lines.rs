@@ -546,6 +546,37 @@ fn klatt_rule2_clause_final_lengthening() {
     close(&durs("bead.", "bead", &only(|r| r.clause_final = true)), &[85.0, 195.0, 85.0]);
 }
 
+/// A speaker's own numbers (`Timing`): pauses, the comma beside a short phrase, and how much
+/// a sentence's end is drawn out against a comma's. The defaults stay Klatt's.
+#[test]
+fn a_speakers_timing() {
+    let timing = Timing {
+        comma_ms: 350.0,
+        period_ms: 460.0,
+        clause_final: 1.6,
+        sentence_final: 1.9,
+        short_phrase_syllables: 5,
+        short_comma_ms: 0.0,
+        ..Default::default()
+    };
+    let o = Options { timing: timing.clone(), ..Default::default() };
+    // three syllables before the comma: run on, no pause; the default pauses at every comma
+    let u = analyse_with("I had strings, but now I am free.", &o);
+    assert_eq!(u.phrases.len(), 2);
+    assert_eq!(u.phrases[0].pause_ms, 0.0);
+    assert_eq!(u.phrases[1].pause_ms, 460.0);
+    assert_eq!(analyse("I had strings, but now I am free.").phrases[0].pause_ms, 200.0);
+    // five and more on both sides: the comma's pause
+    let u = analyse_with("You want to protect the world, but you do not want it to change.", &o);
+    assert_eq!(u.phrases[0].pause_ms, 350.0);
+    // only a comma counts: a short sentence keeps its pause
+    assert_eq!(analyse_with("No. It depends on who is asking.", &o).phrases[0].pause_ms, 460.0);
+    // rule 2 with his factors: x1.9 at the end of a sentence, x1.6 before a comma
+    let only2 = Options { durations: only(|r| r.clause_final = true).durations, timing, ..Default::default() };
+    close(&durs("bead.", "bead", &only2), &[85.0, 245.0, 97.5]);
+    close(&durs("bead, and more of them.", "bead", &only2), &[85.0, 215.0, 90.0]);
+}
+
 #[test]
 fn klatt_rule3_non_phrase_final_shortening() {
     let o = only(|r| r.phrase_final = true);

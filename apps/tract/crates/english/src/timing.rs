@@ -28,6 +28,11 @@ pub struct Timing {
     pub sentence_final: f32,
     /// Klatt's rule 3: vowels not in a phrase-final syllable are shortened (0.6).
     pub non_phrase_final: f32,
+    /// A comma with a phrase of fewer syllables than this on either side gets
+    /// `short_comma_ms` instead of `comma_ms`: a short phrase is run on to its neighbour
+    /// ("I had strings, but now I am free"). 0 turns it off.
+    pub short_phrase_syllables: usize,
+    pub short_comma_ms: f32,
 }
 
 impl Default for Timing {
@@ -44,6 +49,8 @@ impl Default for Timing {
             clause_final: 1.4,
             sentence_final: 1.4,
             non_phrase_final: 0.6,
+            short_phrase_syllables: 0,
+            short_comma_ms: 0.0,
         }
     }
 }
@@ -78,6 +85,8 @@ impl Timing {
             "clause_final" => self.clause_final = v,
             "sentence_final" => self.sentence_final = v,
             "non_phrase_final" => self.non_phrase_final = v,
+            "short_phrase_syllables" => self.short_phrase_syllables = v.max(0.0) as usize,
+            "short_comma_ms" => self.short_comma_ms = v,
             _ => return Err(format!("no timing setting called {key}")),
         }
         Ok(())

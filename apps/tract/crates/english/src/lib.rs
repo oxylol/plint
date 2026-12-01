@@ -196,6 +196,17 @@ pub fn analyse_with(text: &str, opts: &Options) -> Utterance {
         klatt::apply_with(&mut words, &opts.durations, rate, &opts.timing, rp.kind != PhraseKind::Continuation);
         phrases.push(Phrase { kind: rp.kind, end: rp.end, pause_ms: rp.pause_ms / rate, words });
     }
+    // a comma beside a short phrase
+    let t = &opts.timing;
+    if t.short_phrase_syllables > 0 {
+        let syllables: Vec<usize> = phrases.iter().map(|p| p.words.iter().map(|w| w.syllables.len()).sum()).collect();
+        for i in 0..phrases.len().saturating_sub(1) {
+            let comma = matches!(phrases[i].end, Some(Break::Comma));
+            if comma && syllables[i].min(syllables[i + 1]) < t.short_phrase_syllables {
+                phrases[i].pause_ms = t.short_comma_ms / rate;
+            }
+        }
+    }
     Utterance { text: text.to_string(), phrases }
 }
 

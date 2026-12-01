@@ -28,10 +28,22 @@
 //!   75% of the lower peak's height above the baseline.
 //!
 //! Changed from JMD, so that the tunes are heard in a narrow, low voice: the boundary highs
-//! (H-, H%, the L-H% rise) are scaled to the phrase's full range rather than the downstepped
-//! one, and the continuation rise goes from 15 to 50 (JMD: 25 to 40), about 3 semitones with
-//! the defaults. A movement between two targets faster than `max_speed_st_per_s` is cut short
-//! (the later target is not reached), as a speaker runs out of time on a short final syllable.
+//! (H-, H%) are scaled to the phrase's full range rather than the downstepped one. A movement
+//! between two targets faster than `max_speed_st_per_s` is cut short (the later target is not
+//! reached), as a speaker runs out of time on a short final syllable.
+//!
+//! Changed to the speaker's own manner (`MANNER.md`: each against recordings, on lines kept
+//! apart from the ones it was set on):
+//!
+//! - The range of a phrase grows with the number of its accents (`range_per_accent`): a
+//!   phrase with one accent peaks 3 semitones lower than one with four.
+//! - Between two accents the pitch comes down to a floor and stays there until shortly before
+//!   the next (`valley_dip`, `valley_fall_ms`, `valley_rise_ms`), where JMD has one shallow
+//!   dip midway: his accents are peaks on a low line, not steps of a plateau.
+//! - A phrase before a comma does not rise: its last accent is as high as the phrase's first
+//!   (`continuation_nuclear`) and falls to a middle level (`continuation_low` =
+//!   `continuation_rise`), well above a statement's end.
+//! - A statement ends just under the baseline (`final_low` 0.05; JMD 0.20).
 //!
 //! Where the tones go (the text-to-tones part, which the paper takes from labels):
 //!
@@ -41,7 +53,10 @@
 //!   J. Hirschberg (1993), "Pitch accent in context: predicting intonational prominence from
 //!   text", Artificial Intelligence 63, 305-340.
 //! - The nuclear accent is the last accent of the phrase; an emphasised word (`*word*`) takes
-//!   it, with L+H*, and the words after it are deaccented.
+//!   it, with L+H*, and the words after it are deaccented. A function word that ends the
+//!   phrase in its strong form (a particle or stranded preposition, an auxiliary: "think it
+//!   through", "while you can") counts as accentable, so the nucleus is on it
+//!   (`accent_final_strong`); a final pronoun does not.
 //! - Of two accents on adjacent syllables the earlier is dropped unless it is the phrase's
 //!   first (clash avoidance, E. Selkirk 1984, Phonology and Syntax, MIT Press, ch. 4).
 //! - Accents after the first H of a phrase are downstepped (!H*): the calm, final
@@ -51,7 +66,7 @@
 //! - Tunes (Pierrehumbert and Hirschberg 1990, "The meaning of intonational contours in the
 //!   interpretation of discourse"; Beckman and Ayers Elam 1997, Guidelines for ToBI
 //!   labelling): statement and wh-question H* L-L%, yes/no question L* H-H%, continuation
-//!   H* L-H%, exclamation H* L-L% in a wider range.
+//!   H* L-H% (here without the rise, see above), exclamation H* L-L% in a wider range.
 //! - Declination: the baseline and the topline fall through each phrase, by
 //!   `declination_st_per_s` up to `declination_max_st` ('t Hart, Collier and Cohen 1990, A
 //!   Perceptual Study of Intonation, Cambridge University Press), and reset at the next
@@ -141,28 +156,38 @@ impl Default for Loudness {
     fn default() -> Self {
         Loudness {
             stress_db: 1.5,
-            accent_db: 3.0,
-            nuclear_db: 4.0,
+            accent_db: 2.0,
+            nuclear_db: 2.0,
             emphasis_db: 6.0,
             declination_db_per_s: 1.0,
             declination_max_db: 3.0,
             final_drop_db: 5.0,
             rising_drop_db: 2.0,
-            final_drop_ms: 300.0,
+            final_drop_ms: 450.0,
             smoothing_ms: 20.0,
         }
     }
 }
 
-/// Speech intonation settings. The defaults are Ultron's (James Spader's) calm speech as
-/// measured from the film: F0 median about 90-98 Hz, 5th-95th percentile about 70-120 Hz,
-/// a range of 9-14 semitones, about 3-3.5 syllables a second with the pauses.
+/// Speech intonation settings. The defaults are Ultron's: first set to the film's calm numbers
+/// (F0 median about 90-98 Hz, 5th-95th percentile about 70-120 Hz, about 3-3.5 syllables a
+/// second with the pauses), then, rule by rule, to 94 lines spoken by a clone of the actor's
+/// voice (median 88 Hz, 66-120 Hz): what was measured, changed and left alone is in
+/// `MANNER.md`, and `tools/manner.py` measures it again.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Params {
     /// Baseline at the start of a phrase, Hz.
     pub base_hz: f64,
     /// Topline above the baseline at the start of a phrase, semitones.
     pub range_st: f64,
+    /// The range grows with what the phrase has to carry: it is `range_st` times
+    /// `range_one_accent + range_per_accent * (accents - 1)`, at most `range_scale_max`. A
+    /// speaker starts a long phrase higher than a short one (W. Cooper and J. Sorensen 1981,
+    /// Fundamental Frequency in Sentence Production, Springer; Liberman and Pierrehumbert
+    /// 1984). 1 and 0 give every phrase the same range.
+    pub range_one_accent: f64,
+    pub range_per_accent: f64,
+    pub range_scale_max: f64,
     /// Baseline and topline fall through a phrase (semitones a second, positive = falling),
     /// at most `declination_max_st`.
     pub declination_st_per_s: f64,
@@ -186,12 +211,20 @@ pub struct Params {
     /// 0.25 and 0.40 of the downstepped one).
     pub continuation_low: f64,
     pub continuation_rise: f64,
+    /// The nuclear accent of a phrase that continues is at least this fraction of the phrase's
+    /// full range, whatever the downsteps before it (0: downstepped like any other).
+    pub continuation_nuclear: f64,
     /// The fastest movement between two targets, semitones a second; a faster one stops short.
     pub max_speed_st_per_s: f64,
     /// A valley between high accents, as a fraction of the lower one's height (JMD: 0.75).
     pub valley_dip: f64,
     /// Only between accents further apart than this, ms.
     pub valley_min_gap_ms: f64,
+    /// The valley's floor starts this long after the earlier accent's peak and ends this long
+    /// before the later one's, when there is room for both; else, and with 0, one low point
+    /// midway (JMD).
+    pub valley_fall_ms: f64,
+    pub valley_rise_ms: f64,
     /// A phrase start without an accent, before an H and before an L accent (JMD: 0.30, 0.70).
     pub start_before_high: f64,
     pub start_before_low: f64,
@@ -209,6 +242,10 @@ pub struct Params {
     pub deaccent_given: bool,
     /// Drop the earlier of two accents on adjacent syllables.
     pub avoid_clash: bool,
+    /// A function word that ends its phrase in its strong form (a stranded preposition or
+    /// particle, an auxiliary: "think it through", "while you can"; not a pronoun) can carry
+    /// the accent, so the nucleus falls on it.
+    pub accent_final_strong: bool,
     /// Gaussian smoothing of the F0 track, ms (standard deviation).
     pub smoothing_ms: f64,
     pub micro: Microprosody,
@@ -222,33 +259,50 @@ impl Default for Params {
         Params {
             base_hz: 74.0,
             range_st: 8.0,
+            range_one_accent: 0.72,
+            range_per_accent: 0.11,
+            range_scale_max: 1.25,
             declination_st_per_s: 1.0,
             declination_max_st: 1.5,
             downstep: 0.70,
             downstep_floor: 0.45,
-            accent_height: 1.0,
+            accent_height: 1.1,
             nuclear_height: 1.0,
             emphasis_height: 1.25,
-            final_low: 0.20,
+            final_low: 0.05,
             high_boundary: 1.20,
-            continuation_low: 0.15,
-            continuation_rise: 0.50,
+            continuation_low: 0.35,
+            continuation_rise: 0.35,
+            continuation_nuclear: 1.0,
             max_speed_st_per_s: 50.0,
-            valley_dip: 0.75,
-            valley_min_gap_ms: 300.0,
+            valley_dip: 0.55,
+            valley_min_gap_ms: 150.0,
+            valley_fall_ms: 150.0,
+            valley_rise_ms: 100.0,
             start_before_high: 0.30,
             start_before_low: 0.70,
             exclamation_range: 1.3,
             expressiveness: 1.0,
-            rate: 0.9,
+            rate: 0.92,
             floor_hz: 62.0,
             ceiling_hz: 160.0,
             deaccent_given: true,
             avoid_clash: true,
+            accent_final_strong: true,
             smoothing_ms: 10.0,
             micro: Microprosody::default(),
             loudness: Loudness::default(),
-            timing: english::Timing::default(),
+            timing: english::Timing {
+                comma_ms: 350.0,
+                period_ms: 460.0,
+                question_ms: 460.0,
+                exclamation_ms: 460.0,
+                clause_final: 1.6,
+                sentence_final: 1.9,
+                short_phrase_syllables: 5,
+                short_comma_ms: 0.0,
+                ..Default::default()
+            },
         }
     }
 }
@@ -266,6 +320,12 @@ impl Params {
         match key {
             "base_hz" => self.base_hz = num()?,
             "range_st" => self.range_st = num()?,
+            "range_one_accent" => self.range_one_accent = num()?,
+            "range_per_accent" => self.range_per_accent = num()?,
+            "range_scale_max" => self.range_scale_max = num()?,
+            "continuation_nuclear" => self.continuation_nuclear = num()?,
+            "valley_fall_ms" => self.valley_fall_ms = num()?,
+            "valley_rise_ms" => self.valley_rise_ms = num()?,
             "declination_st_per_s" => self.declination_st_per_s = num()?,
             "declination_max_st" => self.declination_max_st = num()?,
             "downstep" => self.downstep = num()?,
@@ -289,6 +349,7 @@ impl Params {
             "ceiling_hz" => self.ceiling_hz = num()?,
             "deaccent_given" => self.deaccent_given = flag()?,
             "avoid_clash" => self.avoid_clash = flag()?,
+            "accent_final_strong" => self.accent_final_strong = flag()?,
             "smoothing_ms" => self.smoothing_ms = num()?,
             "micro.intrinsic_st" => self.micro.intrinsic_st = num()?,
             "micro.voiceless_raise_st" => self.micro.voiceless_raise_st = num()?,
@@ -441,6 +502,10 @@ pub fn render(u: &Utterance, p: &Params) -> Performance {
                 false
             } else if w.function_word {
                 english::function_words::keeps_stress(&w.text)
+                    || (p.accent_final_strong
+                        && k + 1 == ph.words.len()
+                        && ph.words.len() > 1
+                        && w.function_class.is_some_and(english::function_words::strong_at_phrase_end))
             } else {
                 !(p.deaccent_given && given.contains(&w.text))
             };
@@ -529,7 +594,10 @@ pub fn render(u: &Utterance, p: &Params) -> Performance {
         let first_syl = phrase_syls[0];
         let last_syl = *phrase_syls.last().unwrap();
         let baseline = |t: f64| base_st - (p.declination_st_per_s * (t - t0) / 1000.0).clamp(0.0, p.declination_max_st);
-        let span0 = p.range_st * e * if ph.kind == PhraseKind::Exclamation { p.exclamation_range } else { 1.0 };
+        let by_accents =
+            (p.range_one_accent + p.range_per_accent * acc.len().saturating_sub(1) as f64).min(p.range_scale_max).max(0.0);
+        let span0 =
+            p.range_st * e * by_accents * if ph.kind == PhraseKind::Exclamation { p.exclamation_range } else { 1.0 };
         let mut span = span0;
         let mut tg: Vec<Target> = Vec::new();
         let at = |s: &Syl, frac: f64| s.v_start + frac * (s.v_end - s.v_start);
@@ -563,7 +631,11 @@ pub fn render(u: &Utterance, p: &Params) -> Performance {
                         span = r + p.downstep * (span - r);
                     }
                     let tt = at(s, pos_h);
-                    tg.push(Target { t: tt, st: baseline(tt) + height * span, label: a.label, word: Some(a.word), syl: Some(a.syl), nuclear: a.nuclear });
+                    let mut h = height * span;
+                    if a.nuclear && ph.kind == PhraseKind::Continuation {
+                        h = h.max(p.continuation_nuclear * span0);
+                    }
+                    tg.push(Target { t: tt, st: baseline(tt) + h, label: a.label, word: Some(a.word), syl: Some(a.syl), nuclear: a.nuclear });
                 }
                 ToneLabel::RisingHigh => {
                     span = span0;
@@ -585,17 +657,24 @@ pub fn render(u: &Utterance, p: &Params) -> Performance {
                 let (a, b) = (&tg[i - 1], &tg[i]);
                 let high = |x: &Target| matches!(x.label, ToneLabel::High | ToneLabel::DownstepHigh | ToneLabel::RisingHigh);
                 if high(a) && high(b) && b.t - a.t > p.valley_min_gap_ms {
-                    let tm = 0.5 * (a.t + b.t);
                     let ha = a.st - baseline(a.t);
                     let hb = b.st - baseline(b.t);
-                    with_valleys.push(Target {
-                        t: tm,
-                        st: baseline(tm) + p.valley_dip * ha.min(hb),
-                        label: ToneLabel::Valley,
-                        word: None,
-                        syl: None,
-                        nuclear: false,
-                    });
+                    let mut low = |t: f64| {
+                        with_valleys.push(Target {
+                            t,
+                            st: baseline(t) + p.valley_dip * ha.min(hb),
+                            label: ToneLabel::Valley,
+                            word: None,
+                            syl: None,
+                            nuclear: false,
+                        })
+                    };
+                    if p.valley_fall_ms > 0.0 && b.t - a.t >= p.valley_fall_ms + p.valley_rise_ms + 40.0 {
+                        low(a.t + p.valley_fall_ms);
+                        low(b.t - p.valley_rise_ms);
+                    } else {
+                        low(0.5 * (a.t + b.t));
+                    }
                 }
             }
             with_valleys.push(tg[i].clone());
@@ -611,7 +690,7 @@ pub fn render(u: &Utterance, p: &Params) -> Performance {
                 PhraseKind::YesNoQuestion => {
                     if t_end - tn > 300.0 {
                         let tt = tn + 200.0;
-                        tg.push(Target { t: tt, st: baseline(tt) + span0, label: ToneLabel::PhraseHigh, word: None, syl: None, nuclear: false });
+                        tg.push(Target { t: tt, st: baseline(tt) + p.high_boundary / 1.2 * span0, label: ToneLabel::PhraseHigh, word: None, syl: None, nuclear: false });
                     }
                     let tt = t_end.max(tn + 60.0);
                     tg.push(Target { t: tt, st: baseline(tt) + p.high_boundary * span0, label: ToneLabel::BoundaryHigh, word: None, syl: None, nuclear: false });
@@ -647,6 +726,26 @@ pub fn render(u: &Utterance, p: &Params) -> Performance {
             let d = tg[i].st - tg[i - 1].st;
             if d.abs() > most {
                 tg[i].st = tg[i - 1].st + most.copysign(d);
+            }
+        }
+        // A phrase that follows the one before without a pause (a comma beside a short
+        // phrase) starts from where that one ended: its first targets are held to the same
+        // rule, so the pitch does not jump in the middle of the voice.
+        if let (Some(prev), Some(first)) = (targets.last(), tg.first()) {
+            if first.t - prev.t < 100.0 {
+                let mut last = (prev.t, prev.st);
+                for x in tg.iter_mut() {
+                    if x.t < last.0 + 20.0 {
+                        x.t = last.0 + 20.0;
+                    }
+                    let most = p.max_speed_st_per_s * (x.t - last.0) / 1000.0;
+                    let d = x.st - last.1;
+                    if d.abs() <= most {
+                        break;
+                    }
+                    x.st = last.1 + most.copysign(d);
+                    last = (x.t, x.st);
+                }
             }
         }
         targets.extend(tg);
@@ -733,7 +832,10 @@ pub fn render(u: &Utterance, p: &Params) -> Performance {
             _ => lp.final_drop_db,
         };
         let td = (t1 - lp.final_drop_ms).max(t0 + 0.5 * (t1 - t0));
-        slow.push((t0, 0.0));
+        // after a pause the phrase starts at full effort; without one it comes back up from
+        // the end of the phrase before over its first 150 ms
+        let run_on = slow.last().is_some_and(|&(t, _)| t0 - t < 100.0);
+        slow.push((if run_on { (t0 + 150.0).min(td - 1.0) } else { t0 }, 0.0));
         slow.push((td, decl(td)));
         slow.push((t1, decl(t1) - drop));
     }
