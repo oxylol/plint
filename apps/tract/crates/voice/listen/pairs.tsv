@@ -4,9 +4,10 @@
 # "bet again" and "bed again" are the same sounds) and a few of them in the other frame as a
 # control. The third column's first word is the group `wer_sets.py` counts the targets by.
 # name<TAB>text<TAB>group and what it is a pair with
-# Voiced against voiceless stops at the start of a word.
-pv01	I said bat again.	voiced-onset b/p
-pv02	I said pat again.	voiceless-onset
+# Voiced against voiceless stops at the start of a word (none of the words ends in /t/: "bat
+# again" has a flap and is heard "bad again").
+pv01	I said ban again.	voiced-onset b/p
+pv02	I said pan again.	voiceless-onset
 pv03	I said dip again.	voiced-onset d/t
 pv04	I said tip again.	voiceless-onset
 pv05	I said gap again.	voiced-onset g/k
@@ -21,8 +22,8 @@ pv13	I said bear again.	voiced-onset
 pv14	I said pear again.	voiceless-onset
 pv15	I said dime again.	voiced-onset
 pv16	I said time again.	voiceless-onset
-pv17	I said goat again.	voiced-onset
-pv18	I said coat again.	voiceless-onset
+pv17	I said game again.	voiced-onset
+pv18	I said came again.	voiceless-onset
 # The same in a cluster with /r/ or /l/, and between vowels.
 pc01	I said bride again.	voiced-cluster br/pr
 pc02	I said pride again.	voiceless-cluster
@@ -68,9 +69,9 @@ pf22	I said lap again.	voiceless-coda-vowel
 pl01	I said rip again.	r
 pl02	I said lip again.	l
 pl03	I said whip again.	w
-pl04	I said right again.	r
-pl05	I said light again.	l
-pl06	I said white again.	w
+pl04	I said rake again.	r
+pl05	I said lake again.	l
+pl06	I said wake again.	w
 pl07	I said rock again.	r
 pl08	I said lock again.	l
 pl09	I said road again.	r

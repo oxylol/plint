@@ -227,6 +227,17 @@ pub struct ScoreOptions {
     /// A voiced fricative before a pause opens its glottis as a voiceless one from this share
     /// of its segment on (English devoices a final /z/); 1 or more: voiced to the end.
     pub final_fric_devoice_at: f64,
+    /// An aspirated stop's glottal gesture ends this long after the release. VTL's ends 40 ms
+    /// before the end of the segment, which for its German segments is well after the release;
+    /// with English durations it is 7 to 30 ms after it, the folds are back together 25 ms
+    /// after the release and the voice starts there: the voice onset time of a /b/. NaN: VTL's.
+    pub aspirated_glottal_s: f64,
+    /// A stop before another stop or a nasal made elsewhere in the mouth ("said pat", "big
+    /// dogs", "kept") keeps its closure until this long after its segment, when the next
+    /// closure is made: it is not released into the open, as English does not. VTL's builder
+    /// (German) releases it a VOT before its end, which puts a small burst of the first stop
+    /// before the second ("said pat" was heard "said that"). Negative: VTL's.
+    pub stop_overlap_s: f64,
 }
 
 /// The glottal shape of an aspirated stop (see [`ScoreOptions::aspiration_db`]).
@@ -290,6 +301,8 @@ impl Default for ScoreOptions {
             final_fall_fric_s: -1.0,
             final_fric_hold_s: 0.0,
             final_fric_devoice_at: 1.0,
+            aspirated_glottal_s: f64::NAN,
+            stop_overlap_s: -1.0,
         }
     }
 }
@@ -361,6 +374,8 @@ impl ScoreOptions {
             "final_fall_fric_s" => self.final_fall_fric_s = one()?,
             "final_fric_hold_s" => self.final_fric_hold_s = one()?,
             "final_fric_devoice_at" => self.final_fric_devoice_at = one()?,
+            "aspirated_glottal_s" => self.aspirated_glottal_s = one()?,
+            "stop_overlap_s" => self.stop_overlap_s = one()?,
             _ => return Err(format!("no score setting {key}")),
         }
         Ok(())
@@ -939,6 +954,18 @@ fn closures(score: &mut GesturalScore, segs: &[Seg], opts: &ScoreOptions) {
                 // into the next one.
                 let aspiration_after = release == Release::Aspirated && opts.aspiration_in_vowel && !next_fric;
                 let mut closure_end = if aspiration_after { s.end } else { s.end - vot };
+                // Before a stop or nasal of another place: no release until that closure is made.
+                let unreleased = opts.stop_overlap_s >= 0.0
+                    && !s.affricate_stop
+                    && next.is_some_and(|n| match n.class {
+                        Class::Stop { closure: c, .. } | Class::Nasal { closure: c, .. } => {
+                            c != closure && !(c.starts_with("tt-") && closure.starts_with("tt-"))
+                        }
+                        _ => false,
+                    });
+                if unreleased {
+                    closure_end = s.end + opts.stop_overlap_s;
+                }
                 // VTL: the closure at least half the segment and 20 ms.
                 let d = s.dur();
                 if closure_end - closure_begin < 0.5 * d {
@@ -969,6 +996,9 @@ fn closures(score: &mut GesturalScore, segs: &[Seg], opts: &ScoreOptions) {
                 let mut glottal_end = match release {
                     // VTL: the glottis closes from 40 ms before the end (the VOT less 40 ms after
                     // the release).
+                    Release::Aspirated if opts.aspirated_glottal_s.is_finite() && !next_fric => {
+                        closure_end + opts.aspirated_glottal_s
+                    }
                     Release::Aspirated if aspiration_after => closure_end + vot - 0.040,
                     Release::Voiced if voice_bar => closure_end + opts.voice_bar_hold_s,
                     Release::Aspirated | Release::Voiced => s.end - 0.040,
