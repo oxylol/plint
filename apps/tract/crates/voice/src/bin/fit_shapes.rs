@@ -3,9 +3,21 @@
 //! vowel as a sustained sound into DIR and compares its LPC formants with the tube's
 //! (`speaker/audio.tsv`).
 //!
-//! fit_shapes [--speaker JD3.speaker] [--out tract.speaker] [--threads 3] [--only NAME,...]
-//!            [--audio DIR] [--audio-only] [--f0 HZ] [--f3-floor HZ]
+//! fit_shapes [--fit men|ultron] [--speaker JD3.speaker] [--out FILE.speaker] [--threads 3]
+//!            [--only NAME,...] [--audio DIR] [--audio-only] [--f0 HZ] [--f3-floor HZ]
 //!
+//! --fit ultron fits the vowels to the actor's (sources/ultron-vowel-targets.tsv) with the tube
+//!   as the character speaks with it (6% longer), takes the consonants from
+//!   `speaker/tract.speaker` as they are, and writes `speaker/ultron-all.speaker` (his vowels
+//!   all the way), `speaker/ultron-fit.tsv`, `speaker/ultron-audio.tsv`, and the file to speak
+//!   with, `speaker/ultron.speaker`: the vowels half of the way from the men's shapes to those
+//!   (`ULTRON_SHARE`). Without it, the average American man's (`speaker/tract.speaker`,
+//!   `fit.tsv`, `audio.tsv`).
+//! --tube FILE.speaker writes nothing: it prints the tube's formants of every English shape of
+//!   that speaker file, with the tube of the fit (--fit ultron: 6% longer), as a table.
+//! --blend A.speaker,B.speaker,Q writes (to --out, which must be given) A with every English
+//!   vowel shape moved the share Q of the way to B's, parameter by parameter: no fit, for trying
+//!   how far toward B the voice can go before the words suffer (SHAPES.md, Ultron's vowels).
 //! --only fits the named shapes and keeps the others from the existing output file.
 //! --audio-only skips the fit and measures the shapes of the existing output file.
 //! --f0 sets the mean F0 of the sustained sounds (105 Hz; it sweeps +-24% once a second).
@@ -15,34 +27,40 @@
 use std::collections::HashMap;
 use std::time::Instant;
 use voice::fit::{fit, run_parallel, seed_of, stored_shape, CmaOptions, Evaluator, Params, NUM_FORMANTS};
-use voice::shapes::{all_specs, ShapeSpec};
+use voice::shapes::{all_specs_for, new_shape_names, ShapeSpec};
+use voice::targets::{Fit, ULTRON_SHARE};
 use voice::speaker_file::write_speaker_with_shapes;
 use voice::{lpc, sustain};
 use vtl::speaker::Speaker;
 use vtl::vocal_tract::Shape;
 
 struct Args {
+    fit: Fit,
     speaker: String,
-    out: String,
+    out: Option<String>,
     threads: usize,
     only: Option<Vec<String>>,
     audio: Option<String>,
     audio_only: bool,
     f3_floor: Option<f64>,
     f0: f64,
+    tube: Option<String>,
+    blend: Option<String>,
 }
 
 fn args() -> Args {
-    let crate_dir = env!("CARGO_MANIFEST_DIR");
     let mut a = Args {
+        fit: Fit::Men,
         speaker: voice::jd3_speaker_path(),
-        out: format!("{crate_dir}/speaker/tract.speaker"),
+        out: None,
         threads: 3,
         only: None,
         audio: None,
         audio_only: false,
         f3_floor: None,
         f0: sustain::SustainOptions::default().f0_mean_hz,
+        tube: None,
+        blend: None,
     };
     let v: Vec<String> = std::env::args().skip(1).collect();
     let mut i = 0;
@@ -50,10 +68,13 @@ fn args() -> Args {
         let next = |i: usize| v.get(i + 1).cloned().unwrap_or_else(|| panic!("{} needs a value", v[i]));
         match v[i].as_str() {
             "--speaker" => a.speaker = next(i),
-            "--out" => a.out = next(i),
+            "--fit" => a.fit = Fit::named(&next(i)).expect("--fit men or ultron"),
+            "--out" => a.out = Some(next(i)),
             "--threads" => a.threads = next(i).parse().expect("a number of threads"),
             "--only" => a.only = Some(next(i).split(',').map(|s| s.to_string()).collect()),
             "--audio" => a.audio = Some(next(i)),
+            "--tube" => a.tube = Some(next(i)),
+            "--blend" => a.blend = Some(next(i)),
             "--f3-floor" => a.f3_floor = Some(next(i).parse().expect("a frequency")),
             "--f0" => a.f0 = next(i).parse().expect("a frequency"),
             "--audio-only" => {
@@ -94,13 +115,48 @@ fn fmt_f(f: &[f64]) -> String {
     f.iter().map(|x| format!("{:.0}", x)).collect::<Vec<_>>().join(" ")
 }
 
+/// The report beside the speaker file: speaker/fit.tsv, speaker/audio.tsv for the men's fit,
+/// speaker/ultron-fit.tsv, speaker/ultron-audio.tsv for Ultron's.
+fn report_path(fit: Fit, what: &str) -> String {
+    let crate_dir = env!("CARGO_MANIFEST_DIR");
+    match fit {
+        Fit::Men => format!("{crate_dir}/speaker/{what}.tsv"),
+        _ => format!("{crate_dir}/speaker/{}-{what}.tsv", fit.file_stem()),
+    }
+}
+
 fn main() {
     let a = args();
+    if let Some(file) = &a.tube {
+        let sp = Speaker::from_file(file).unwrap_or_else(|e| panic!("{e}"));
+        let mut vt = sp.vocal_tract.clone();
+        vt.tube_length_scale = a.fit.tube_length_scale();
+        let mut ev = Evaluator::new(&vt);
+        println!("shape\tF1\tF2\tF3\tF4");
+        for name in new_shape_names() {
+            let k = vt.get_shape_index(&name);
+            assert!(k >= 0, "{file} has no shape {name}");
+            let f = ev.evaluate(&vt.shapes[k as usize].param).formants;
+            println!("{name}\t{}", f.iter().take(4).map(|x| format!("{x:.0}")).collect::<Vec<_>>().join("\t"));
+        }
+        return;
+    }
+    if let Some(blend) = &a.blend {
+        let w: Vec<&str> = blend.split(',').collect();
+        assert!(w.len() == 3, "--blend A.speaker,B.speaker,Q");
+        let q: f64 = w[2].parse().expect("--blend: Q is a number");
+        let out = a.out.clone().expect("--blend needs --out");
+        write_blend(&a.speaker, w[0], w[1], q, &out);
+        return;
+    }
+    let out = a.out.clone().unwrap_or_else(|| a.fit.fitted_path());
     let t_all = Instant::now();
     let jd3 = Speaker::from_file(&a.speaker).unwrap_or_else(|e| panic!("{e}"));
-    let vt = jd3.vocal_tract.clone();
+    // The tube the shapes are fitted with: JD3's, as long as the fit's voice speaks with it.
+    let mut vt = jd3.vocal_tract.clone();
+    vt.tube_length_scale = a.fit.tube_length_scale();
     let template = Evaluator::new(&vt);
-    let mut specs: Vec<ShapeSpec> = all_specs(&vt);
+    let mut specs: Vec<ShapeSpec> = all_specs_for(&vt, a.fit);
     if let Some(only) = &a.only {
         specs.retain(|s| only.iter().any(|o| s.name == *o || s.name.starts_with(&format!("{o}("))));
         assert!(!specs.is_empty(), "no shape matches --only");
@@ -112,11 +168,23 @@ fn main() {
     }
 
     // The shapes of the existing output (kept where they are not fitted now).
-    let keep = (a.only.is_some() || a.audio_only) && std::path::Path::new(&a.out).exists();
-    let mut shapes: Vec<Shape> = match keep.then(|| Speaker::from_file(&a.out)) {
+    let keep = (a.only.is_some() || a.audio_only) && std::path::Path::new(&out).exists();
+    let mut shapes: Vec<Shape> = match keep.then(|| Speaker::from_file(&out)) {
         Some(Ok(s)) => s.vocal_tract.shapes.iter().filter(|x| vt.get_shape_index(&x.name) < 0).cloned().collect(),
         _ => Vec::new(),
     };
+    // The new shapes this fit does not make (Ultron's consonants) are the men's.
+    if a.fit != Fit::Men {
+        let made: Vec<String> = all_specs_for(&vt, a.fit).into_iter().map(|s| s.name).collect();
+        let men = Speaker::from_file(&Fit::Men.speaker_path()).unwrap_or_else(|e| panic!("{e}"));
+        for name in new_shape_names().iter().filter(|n| !made.contains(n)) {
+            if !shapes.iter().any(|s| s.name == *name) {
+                let k = men.vocal_tract.get_shape_index(name);
+                assert!(k >= 0, "speaker/tract.speaker has no shape {name}");
+                shapes.push(men.vocal_tract.shapes[k as usize].clone());
+            }
+        }
+    }
 
     if !a.audio_only {
         // One job per spec, start and run.
@@ -222,11 +290,10 @@ fn main() {
                 t.source
             ));
         }
-        let crate_dir = env!("CARGO_MANIFEST_DIR");
         if a.only.is_none() {
-            std::fs::write(format!("{crate_dir}/speaker/fit.tsv"), &tsv).unwrap();
+            std::fs::write(report_path(a.fit, "fit"), &tsv).unwrap();
         } else {
-            println!("\n(--only: speaker/fit.tsv is not rewritten)");
+            println!("\n(--only: {} is not rewritten)", report_path(a.fit, "fit"));
         }
 
         for f in &fitted {
@@ -234,13 +301,13 @@ fn main() {
             shapes.push(Shape { name: f.name.clone(), param: f.params });
         }
         // The order of the specs.
-        let order: Vec<String> = all_specs(&vt).into_iter().map(|s| s.name).collect();
+        let order = new_shape_names();
         shapes.sort_by_key(|s| order.iter().position(|n| *n == s.name).unwrap_or(usize::MAX));
         let mut base = Speaker::from_file(&a.speaker).unwrap();
-        write_speaker_with_shapes(&mut base, &shapes, &a.out).unwrap();
+        write_speaker_with_shapes(&mut base, &shapes, &out).unwrap();
         println!(
             "\nwrote {} ({} new shapes); fitting took {:.0} s on {} threads ({} fits)",
-            a.out,
+            out,
             shapes.len(),
             fit_s,
             a.threads,
@@ -248,18 +315,49 @@ fn main() {
         );
     }
 
+    // The file to speak with, where it is not the fitted one: Ultron's vowels part of the way.
+    if a.out.is_none() && a.fit.speaker_path() != out && !a.audio_only {
+        write_blend(&a.speaker, &Fit::Men.speaker_path(), &out, ULTRON_SHARE, &a.fit.speaker_path());
+    }
+
     if let Some(dir) = &a.audio {
-        audio_check(&a, dir, &shapes);
+        audio_check(&a, &out, dir, &shapes);
     }
     println!("total {:.0} s", t_all.elapsed().as_secs_f64());
 }
 
+/// Writes JD3 with the new shapes of `from`, its English vowels moved the share `q` of the way
+/// to those of `to`, parameter by parameter (stored as a speaker file stores a shape).
+fn write_blend(jd3_path: &str, from: &str, to: &str, q: f64, out: &str) {
+    let a = Speaker::from_file(from).unwrap_or_else(|e| panic!("{e}"));
+    let b = Speaker::from_file(to).unwrap_or_else(|e| panic!("{e}"));
+    let jd3 = Speaker::from_file(jd3_path).unwrap_or_else(|e| panic!("{e}"));
+    let mut ev = Evaluator::new(&jd3.vocal_tract);
+    let mut shapes = Vec::new();
+    for name in new_shape_names() {
+        let (ka, kb) = (a.vocal_tract.get_shape_index(&name), b.vocal_tract.get_shape_index(&name));
+        assert!(ka >= 0 && kb >= 0, "no shape {name}");
+        let (pa, pb) = (a.vocal_tract.shapes[ka as usize].param, b.vocal_tract.shapes[kb as usize].param);
+        let param = if name.starts_with("en-") {
+            let mixed: Params = std::array::from_fn(|k| pa[k] + q * (pb[k] - pa[k]));
+            stored_shape(&mut ev, &mixed)
+        } else {
+            pa
+        };
+        shapes.push(Shape { name, param });
+    }
+    let mut base = Speaker::from_file(jd3_path).unwrap();
+    write_speaker_with_shapes(&mut base, &shapes, out).unwrap();
+    println!("wrote {out}: the vowels {q} of the way from {from} to {to}");
+}
+
 /// Synthesizes every new vowel (and consonant) shape sustained, measures the formants of the
 /// audio by LPC and compares them with the tube's.
-fn audio_check(a: &Args, dir: &str, shapes: &[Shape]) {
+fn audio_check(a: &Args, out: &str, dir: &str, shapes: &[Shape]) {
     std::fs::create_dir_all(dir).unwrap();
-    let sp = Speaker::from_file(&a.out).unwrap();
-    let vt = sp.vocal_tract.clone();
+    let sp = Speaker::from_file(out).unwrap();
+    let mut vt = sp.vocal_tract.clone();
+    vt.tube_length_scale = a.fit.tube_length_scale();
     // A glottis model is not Sync: each job takes its own copy.
     let glottis = std::sync::Mutex::new(sp.glottis_models[sp.selected_glottis].clone_box());
     let template = Evaluator::new(&vt);
@@ -322,8 +420,7 @@ fn audio_check(a: &Args, dir: &str, shapes: &[Shape]) {
             dic.join("\t")
         ));
     }
-    let crate_dir = env!("CARGO_MANIFEST_DIR");
-    std::fs::write(format!("{crate_dir}/speaker/audio.tsv"), &tsv).unwrap();
+    std::fs::write(report_path(a.fit, "audio"), &tsv).unwrap();
     std::fs::write(format!("{dir}/audio.tsv"), &tsv).unwrap();
     println!("audio check: {} shapes in {:.0} s, WAV files in {dir}", shapes.len(), t.elapsed().as_secs_f64());
 }

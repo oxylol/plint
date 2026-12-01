@@ -11,12 +11,113 @@
 //!   and the women's in Hillenbrand's data (per formant, averaged over the twelve vowels).
 //! - Schwa: Hillenbrand did not record one. Its target is the centre of the men's vowel space:
 //!   the mean (in Bark) of the eleven non-rhotic vowels at steady state.
+//!
+//! Those are the targets of `Fit::Men` (speaker/tract.speaker). `Fit::Ultron`
+//! (speaker/ultron.speaker) has the actor's vowels instead, as his voice clone says them:
+//! `sources/ultron-vowel-targets.tsv`, made from the measurements in
+//! `sources/ultron-clone-vowels.tsv` and `ultron-clone-pairs.tsv` (tools/vowels.py; SHAPES.md
+//! says how). Its /w j ɹ l/ are the men's.
 
 use crate::fit::{bark, NUM_FORMANTS};
 
 const HILLENBRAND: &str = include_str!("../sources/hillenbrand1995-vowdata.dat");
 const LEE: &str = include_str!("../sources/lee2014-diphthongs-men.txt");
 const ESPY_WILSON: &str = include_str!("../sources/espy-wilson1992-semivowels.txt");
+const ULTRON: &str = include_str!("../sources/ultron-vowel-targets.tsv");
+
+/// Whose vowels the shapes are fitted to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Fit {
+    /// The average American man of the published data: speaker/tract.speaker.
+    Men,
+    /// Ultron: the actor's vowels as his voice clone says them, for the throat as the
+    /// character speaks with it (its length scale on). The fit goes all the way to his vowels
+    /// (speaker/ultron-all.speaker); the file to speak with, speaker/ultron.speaker, has the
+    /// vowels `ULTRON_SHARE` of the way there from the men's.
+    Ultron,
+}
+
+/// The character's throat length (`Character::ultron().tube_length_scale`; a test holds the two
+/// together): the Ultron shapes are fitted with the tube this much longer, because that is the
+/// tube they are spoken with.
+pub const ULTRON_TUBE_LENGTH_SCALE: f64 = 1.06;
+
+/// How far the vowels of speaker/ultron.speaker go from the men's shapes toward the shapes
+/// fitted to his vowels (parameter by parameter). All the way, the recogniser loses the words:
+/// his vowels lie closer together than Tract can afford (SHAPES.md).
+pub const ULTRON_SHARE: f64 = 0.5;
+
+impl Fit {
+    pub fn named(name: &str) -> Option<Fit> {
+        match name {
+            "men" | "tract" => Some(Fit::Men),
+            "ultron" => Some(Fit::Ultron),
+            _ => None,
+        }
+    }
+
+    /// The name of the fit's files in speaker/ (`tract.speaker`, `ultron.speaker`).
+    pub fn file_stem(self) -> &'static str {
+        match self {
+            Fit::Men => "tract",
+            Fit::Ultron => "ultron",
+        }
+    }
+
+    /// The speaker file to speak with.
+    pub fn speaker_path(self) -> String {
+        format!("{}/speaker/{}.speaker", env!("CARGO_MANIFEST_DIR"), self.file_stem())
+    }
+
+    /// The speaker file with the shapes as fitted to the targets: the same file for the men,
+    /// speaker/ultron-all.speaker for Ultron.
+    pub fn fitted_path(self) -> String {
+        match self {
+            Fit::Men => self.speaker_path(),
+            Fit::Ultron => format!("{}/speaker/ultron-all.speaker", env!("CARGO_MANIFEST_DIR")),
+        }
+    }
+
+    /// The length scale of the tube the shapes are fitted (and meant to be spoken) with.
+    pub fn tube_length_scale(self) -> f64 {
+        match self {
+            Fit::Men => 1.0,
+            Fit::Ultron => ULTRON_TUBE_LENGTH_SCALE,
+        }
+    }
+
+    /// The target of an English vowel shape by its name without "en-" (IY ... OY2).
+    pub fn vowel(self, name: &str) -> Target {
+        match self {
+            Fit::Men => vowel_target(name),
+            Fit::Ultron => ultron_vowel_target(name),
+        }
+    }
+}
+
+/// A line of ultron-vowel-targets.tsv by its first column: four numbers and the rest (basis,
+/// note).
+fn ultron_row(name: &str) -> ([f64; 4], String, String) {
+    for line in ULTRON.lines().filter(|l| !l.starts_with('#') && !l.trim().is_empty()) {
+        let w: Vec<&str> = line.split('\t').collect();
+        if w.len() >= 6 && w[0] == name {
+            let f: Vec<f64> = w[1..5].iter().map(|x| x.trim().parse().unwrap_or_else(|_| panic!("{name}: {x} is not a number"))).collect();
+            return ([f[0], f[1], f[2], f[3]], w[5].to_string(), w.get(6).unwrap_or(&"").to_string());
+        }
+    }
+    panic!("no {name} in ultron-vowel-targets.tsv");
+}
+
+/// The Ultron target of an English vowel shape (name without "en-"): F1-F3 in full, F4 lightly
+/// where the file has one (0: none).
+pub fn ultron_vowel_target(name: &str) -> Target {
+    let (f, basis, note) = ultron_row(&format!("en-{name}"));
+    Target {
+        formants: f,
+        weights: if f[3] > 0.0 { VOWEL_WEIGHTS } else { NO_F4 },
+        source: format!("the actor's voice clone (sources/ultron-clone-pairs.tsv), {basis}{}{note}", if note.is_empty() { "" } else { ": " }),
+    }
+}
 
 /// Hillenbrand's vowel codes in the order of his files.
 pub const HILLENBRAND_VOWELS: [&str; 12] = ["iy", "ih", "ei", "eh", "ae", "ah", "aw", "oa", "oo", "uw", "uh", "er"];

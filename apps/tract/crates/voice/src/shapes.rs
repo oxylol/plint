@@ -15,7 +15,7 @@
 //! The pulls are in units of how much each parameter varies over JD3's vowels (vowel_spread).
 
 use crate::fit::{Constraints, Evaluator, Params, Problem, NUM_PARAMS};
-use crate::targets::{espy_wilson_men, vowel_target, Target};
+use crate::targets::{espy_wilson_men, Fit, Target};
 use vtl::vocal_tract::VocalTract as V;
 
 /// The English vowel shapes (ARPAbet; 1/2 = start/end of a diphthong).
@@ -135,9 +135,14 @@ const VOWEL_CONSTRAINTS: Constraints = Constraints { min_area_cm2: 0.2, min_lip_
 /// The tolerance (relative, F1-F3) beyond which a vowel fit pays steeply: the check asks for 5%.
 pub const VOWEL_TOLERANCE: f64 = 0.04;
 
-/// The specs of the English vowels: each with the two nearest JD3 vowels of its rounding as
-/// starts.
+/// The specs of the English vowels for the average man (speaker/tract.speaker).
 pub fn vowel_specs(vt: &V) -> Vec<ShapeSpec> {
+    vowel_specs_for(vt, Fit::Men)
+}
+
+/// The specs of the English vowels: each with the two nearest JD3 vowels of its rounding as
+/// starts. `vt` is the tube the shapes are fitted with (its length scale that of the fit).
+pub fn vowel_specs_for(vt: &V, fit: Fit) -> Vec<ShapeSpec> {
     let mut ev = Evaluator::new(vt);
     let jd3_formants: Vec<(&str, bool, Vec<f64>)> =
         JD3_VOWELS.iter().map(|&(n, r)| (n, r, ev.evaluate(&jd3(vt, n)).formants)).collect();
@@ -146,7 +151,7 @@ pub fn vowel_specs(vt: &V) -> Vec<ShapeSpec> {
     VOWELS
         .iter()
         .map(|&v| {
-            let target = vowel_target(v);
+            let target = fit.vowel(v);
             let mut candidates: Vec<(f64, &str)> = jd3_formants
                 .iter()
                 .filter(|(_, r, _)| match rounding(v) {
@@ -313,7 +318,8 @@ fn consonant_problems(vt: &V, base: &str, ctx: &str) -> Vec<Problem> {
     }
 }
 
-/// The specs of the new consonants, (a), (i), (u) of each.
+/// The specs of the new consonants, (a), (i), (u) of each (the men's: the Ultron speaker file
+/// takes these shapes as they are).
 pub fn consonant_specs(vt: &V) -> Vec<ShapeSpec> {
     let mut specs = Vec::new();
     for (base, _, _) in CONSONANTS {
@@ -328,9 +334,31 @@ pub fn consonant_specs(vt: &V) -> Vec<ShapeSpec> {
     specs
 }
 
-/// Every new shape's spec, vowels first.
+/// Every new shape's spec for the average man, vowels first.
 pub fn all_specs(vt: &V) -> Vec<ShapeSpec> {
-    let mut s = vowel_specs(vt);
-    s.extend(consonant_specs(vt));
+    all_specs_for(vt, Fit::Men)
+}
+
+/// The specs of the shapes a fit makes, vowels first: all of them for the men; for Ultron the
+/// vowels, with the tube `vt` as long as the character's. Ultron's consonants are the men's
+/// shapes as they are (speaker/tract.speaker's): they are built on JD3's own /a i u/, not on
+/// the English vowels, and are spoken through the longer throat as before.
+pub fn all_specs_for(vt: &V, fit: Fit) -> Vec<ShapeSpec> {
+    let mut s = vowel_specs_for(vt, fit);
+    if fit == Fit::Men {
+        s.extend(consonant_specs(vt));
+    }
     s
+}
+
+/// The names of every new shape in the order of a speaker file: the vowels, then the consonants'
+/// three variants.
+pub fn new_shape_names() -> Vec<String> {
+    let mut names: Vec<String> = VOWELS.iter().map(|v| format!("en-{v}")).collect();
+    for (base, _, _) in CONSONANTS {
+        for c in CONTEXTS {
+            names.push(format!("{base}({c})"));
+        }
+    }
+    names
 }
