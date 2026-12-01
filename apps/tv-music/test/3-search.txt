@@ -1,0 +1,35 @@
+# Search: the on-screen keyboard by remote, typing, results, opening an artist
+wait 800
+left
+up
+expect search | rail Search
+right
+expect key Ch('a')
+right 2
+down
+ok
+expect query 'i'
+type ndie
+wait 700
+shot search-kb.png
+right 6
+expect track #1
+shot search-results.png
+down 6
+expect shelf 'Artists'
+ok
+wait 400
+expect page spotify:artist:
+shot artist.png
+down 12
+shot artist-scrolled.png
+back
+back
+expect key
+# the bottom row: space, delete, clear; from the right-hand column that is clear, one left is delete
+down 7
+expect key Clear
+left
+expect key Del
+ok
+expect query 'indi'

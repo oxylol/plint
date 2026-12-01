@@ -1,0 +1,12 @@
+# Liked Songs (250 songs): a long list stays quick and keeps the focus in view
+wait 800
+left
+down
+right
+down
+ok
+wait 400
+expect page spotify:collection:tracks
+down 60
+expect track #60
+shot liked-60.png

@@ -1,0 +1,48 @@
+# A playlist page: buttons, song rows, the ⋯ menu, playing, the bar, Now Playing and the queue
+wait 800
+down
+ok
+wait 400
+expect page spotify:playlist:dw | button Some(Play)
+shot page.png
+down
+expect track #1
+down 3
+expect track #4 'A Remarkably Long
+ok
+wait 200
+expect playing 'A Remarkably Long
+right
+expect more
+ok
+expect menu 'Play next'
+shot menu.png
+down
+ok
+wait 300
+shot page-playing.png
+back
+expect home |
+down 5
+expect bar
+ok
+expect nowplaying | np row 1 col 2
+shot nowplaying.png
+ok
+wait 200
+expect paused
+ok
+left 2
+ok
+expect np row 1 col 0
+down
+ok
+wait 200
+right
+ok
+wait 300
+expect queue | track #1
+shot queue.png
+back
+back
+expect home |

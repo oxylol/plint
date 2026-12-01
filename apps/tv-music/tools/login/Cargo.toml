@@ -1,0 +1,14 @@
+[package]
+name = "tv-music-login"
+version = "0.1.0"
+edition = "2024"
+description = "One-time Spotify sign-in for the TV app, done on Plint with the approval on Filip's phone"
+
+[dependencies]
+librespot-core = { version = "0.8", default-features = false, features = ["rustls-tls-webpki-roots"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
+reqwest = { version = "0.12", default-features = false, features = ["blocking", "rustls-tls", "json"] }
+serde_json = "1"
+sha2 = "0.10"
+base64 = "0.22"
+rand = "0.9"

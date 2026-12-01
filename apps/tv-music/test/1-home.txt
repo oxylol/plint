@@ -1,0 +1,29 @@
+# Home: shelves, moving along and between them, the rail, the library and its filters
+wait 800
+expect home | shelf 'Recently played' #0 'Liked Songs'
+shot home.png
+right 2
+expect #2 'Mimi's Delivery Service'
+down
+expect shelf 'Made for Filip' #0 'Discover Weekly'
+right 6
+expect #6 'Repeat Rewind'
+shot home-scrolled.png
+left 6
+left
+expect rail Home
+shot rail.png
+down
+expect library | rail Library
+right
+expect chip 'Playlists'
+down
+expect item 'Liked Songs'
+shot library.png
+up
+right
+expect chip 'Albums'
+down
+expect item 'Mimi's Delivery Service'
+left
+expect rail Library
