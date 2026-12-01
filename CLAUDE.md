@@ -61,7 +61,7 @@ Built here (source and README in `apps/<app>`):
 | ultron | 5230 | Ultron: a companion you talk to, in a cloned voice | stack `ultron` |
 | accrete | 5240 | Accrete: an incremental game, a star from dust | stack `accrete` |
 | chimera | 5270 | Chimera: a voice from a simulated airway, as a page and a text-to-speech API | stack `chimera` |
-| tract | 5280 | Tract: Ultron's new voice from a simulated throat (VocalTractLab in Rust), a page to type a line or a song | stack `tract` |
+| tract | 5280 | Tract: Ultron's voice from a simulated throat (VocalTractLab in Rust), a page to type a line or a song and hear it as it is made | stack `tract` |
 | ai | 5220 | Plint Chat: Claude-style page that runs Claude Code on Silk models | native `plint-chat.service` |
 | (none) | 4141 | silk-router: localhost-only LLM proxy behind Plint Chat | stack `ai` |
 
@@ -166,11 +166,18 @@ What to know before touching one. The rest is in its README.
   controls. `apps/chimera/CLAUDE.md` and `AGENTS.md` are the upstream author's, not Filip's.
 - **Tract**: a voice for Ultron from scratch, not the Chimera fork: VocalTractLab ported to Rust bit for
   bit, English and singing (`apps/tract/README.md`). Its own page first (type a line or a reply with
-  `<sing>` blocks, hear it, see the pitch line), Ultron later through `/v1/audio/speech`, VoiceStudio's
-  route. `tract-serve` (`crates/serve`) renders one at a time on three threads, four more wait, the rest
-  get a 503. Built on the host: `apps/tract/build.sh` (copies the server and the speaker file to
-  `apps/tract/deploy`), then `plint restart tract`. Checks: `cargo test -p tract-serve` and
-  `apps/tract/test/page.js` against a scratch server (its head says how).
+  `<sing>` blocks, hear it while it is made, see the pitch line), Ultron later through `/v1/audio/speech`,
+  VoiceStudio's route. It speaks as Ultron: `voice::Character` (a longer throat, his voice quality) and,
+  beside the throat's own sound, the film's layer (`voice::effect`); the page's EFFECT switch flips
+  between the two. How both were set against the actor's clips, and the tool to measure a change:
+  `crates/voice/ULTRON.md`. Filip's ear decides; the recogniser's word errors are the guard.
+  `tract-serve` (`crates/serve`) renders one at a time on three threads (about half a second of
+  computing per second of sound, streamed), four more wait, the rest get a 503. Built on the host:
+  `apps/tract/build.sh` (copies the server and the speaker file to `apps/tract/deploy`), then
+  `plint restart tract`; the page's files are served straight from `apps/tract/site`, so a page change is
+  live at once and must go together with the server it needs. Checks: `cargo test` in `apps/tract` (the
+  engine against the C++ to the last bit) and `apps/tract/test/page.js` against a scratch server (its
+  head says how).
 - **Plint Chat**: Chat and Code tabs; runs Claude Code on Plint, or on other computers through
   `plint-runner`, with models from silk-router (`SILK_API_KEY`; aliases auto-sonnet/haiku/opus;
   `apps/silk-router/silk-claude` runs Claude Code on it from a shell). Login code by ntfy; tool

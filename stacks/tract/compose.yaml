@@ -31,6 +31,9 @@ services:
       # ahead on two); up to four more wait in line, the rest are told busy (503)
       TRACT_JOBS: 1
       TRACT_THREADS: 3
+      # the acoustics' equations solved in the faster order: a fifth quicker, and the difference
+      # from VocalTractLab's own samples is 130 dB below the signal (apps/tract LISTEN.md, Speed)
+      TRACT_FAST_SOLVER: 1
     volumes:
       - ../../apps/tract/deploy:/app:ro
       - ../../apps/tract/site:/site:ro

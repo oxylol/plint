@@ -40,7 +40,11 @@ same song format.
   loudness, and synthesises on several threads as it streams. `Voice::render` /
   `render_stream` / `plan` is the interface; `say "text" -o out.wav` the command line.
   `LISTEN.md`: the recogniser's word error rates and what each change did, pitch and pace, the
-  singing, the speed.
+  singing, the speed. Who speaks is a `Character`: `Voice::load` gives Ultron (the throat 6%
+  longer, the folds softer, huskier and less regular: his voice quality), `Character::plain()`
+  the speaker as fitted. `effect.rs` is the film's layer on top (an equaliser fitted to the
+  actor's clips, a second voice, a metal shell, a room), made beside the dry signal sample for
+  sample. `ULTRON.md`: how both were set against the actor's clips, and the numbers.
 - `crates/serve` (`tract-serve`): the page and the voice over HTTP, std only. `POST /api/say`
   `{text, rate?, pitch?, effect?}` gives the WAV (16-bit, 44.1 kHz, mono; render time and length in
   the `X-Tract-Render-Ms` and `X-Tract-Audio-Ms` headers): the throat with the film's layer
@@ -71,7 +75,8 @@ same song format.
   visit. `test/page.js` checks it in a browser.
 - `reference/`: builds the C++ at a pinned commit, with one oracle program per part that prints what
   the C++ computes. Only for the tests; nothing of it is shipped.
-- `tools/`: `voice_stats.py` (pitch, range and pace of a WAV), `asr.py` (which words a recogniser
+- `tools/`: `timbre.py` (a voice's colour against the actor's clips: spectrum, voice quality),
+  `voice_stats.py` (pitch, range and pace of a WAV), `asr.py` (which words a recogniser
   hears, and the word error rate), `listen.sh` and `wer_sets.py` (the listening sets, rendered
   and scored), `sing_check.py` (a song's notes and onsets), `phone_stats.py` (each phone of a
   render in numbers).

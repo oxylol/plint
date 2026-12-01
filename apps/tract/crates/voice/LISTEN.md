@@ -6,6 +6,10 @@ the singing against the written notes, and the speed. Every change was made one 
 measured on all three sets; the log is below. The recogniser is a stand-in for a listener, not
 the goal: no change was kept that makes the voice louder, harsher or stranger to please it.
 
+The log below was made with the speaker as fitted (JD3, modal voice: `Character::plain()`,
+`say --character plain`). The voice that speaks now is Ultron's (`ULTRON.md`): its numbers on
+the same sets, and what a change of the voice does to them, are there.
+
 ## The sets
 
 `listen/`, one `name<TAB>text` line each (`say --list` renders them):
@@ -197,6 +201,16 @@ them from the environment; `crates/vtl/tests/options.rs` holds each to a toleran
   noise is another draw of the same noise, so the samples differ much more than the sound should;
   it wants a listen and a word error rate before it is switched on. Steps 3 and 4 measure about
   the same.
+
+On the quiet box afterwards (2026-12-01, the same line, 3 threads, as Ultron): exact 2.84-2.94 s
+(0.58-0.60 s per second of audio), `TRACT_FAST_SOLVER=1` 2.30-2.31 s (0.47), first audio after
+180-230 ms either way; a fourth thread changes nothing. The fast solver against the exact
+samples on another line: 137 dB below the signal, the worst 50 ms 113 dB. The `tract` stack
+runs with `TRACT_FAST_SOLVER=1`; `geometry_step` stays off (14 dB on that line: not the same
+sound until someone has listened). Through the server and the page (scratch, real voice): a
+line of 27 characters, one of 60 and a reply of 342 (24.7 s of audio) start to sound 0.52,
+0.49 and 0.60 s after SPEAK and render at 0.49-0.57 s per second; a song with no pause in it is
+one score, so Daisy Bell (29.3 s) starts after 1.7 s (its score takes 1.4 s).
 
 To measure (the head of `crates/voice/examples/speed.rs` lists the stages; each prints a hash of
 its bits, the same before and after a change that keeps the samples):
