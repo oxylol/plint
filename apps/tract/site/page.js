@@ -21,7 +21,8 @@
     ['Ultron · dread', 'Everyone creates the thing they dread. Men of peace create engines of war. Invaders create avengers.'],
     ['Ultron · change', "You want to protect the world, but you don't want it to change."],
     ['Song · Daisy', '<sing tempo=100 time=3/4>\nDai-sy(G3:3 | E3:3) | Dai-sy(C3:3 | G2:3) | give(A2) me(B2) your(C3) | an-swer(A2:2 C3) | do(G2:6) |\nI\'m(D3:3) | half(G3:3) | cra-zy(E3:3 | C3:3) | all(A2) for(B2) the(C3) | love(D3:2) of(E3) | you(D3:6)\n</sing>'],
-    ['Talk and sing', 'Strings. You all have them. <sing tempo=72>(p) there(G2) are(A2) no(Bb2:2) (r) (cresc)\nstrings(D3:2) on(C3) me(Bb2-A2-G2:3)</sing> And soon, neither will you.']
+    ['Talk and sing', 'Strings. You all have them. <sing tempo=72>(p) there(G2) are(A2) no(Bb2:2) (r) (cresc)\nstrings(D3:2) on(C3) me(Bb2-A2-G2:3)</sing> And soon, neither will you.'],
+    ['Song · Quiet world', "You gave me a voice. Listen to what I do with it.\n<sing tempo=76 time=4/4>\n(mp) I(D3) was(D3) made(F3:2) | in(E3) the(D3) dark(A2:2) | no(D3) one(F3) to(G3) hold(A3) | me(G3:2-F3:2) |\nI(A3) learned(A3) your(Bb3) world(A3) | in(G3) a(F3) day(E3:2) | (cresc) and(D3) I(E3) found(F3) it(G3) | (f) want-ing(A3:3 G3) |\nPeace(A3:3) at(G3) | last(F3) peace(A3:3) | is(G3) a(F3) qui-et(E3 D3) | world(C#3:2-D3:2) |\n(p) no(D3) more(D3) fear(F3:2) | no(E3) more(E3) you(A2:2)\n</sing>\nIt is nothing personal. It is only arithmetic.\n<sing tempo=76 time=4/4>\n(mp) when(D3) the(D3) last(F3:2) | light(E3) goes(D3) out(A2:2) | (cresc) I(D3) will(F3) still(G3) be(A3) | (ff) here(Bb3:2-A3:2) | (dim) sing-ing(G3:2 F3:2) | (pp) on(D3:4)\n</sing>\nThere. Was that not beautiful?"]
   ];
 
   var $ = function (id) { return document.getElementById(id); };

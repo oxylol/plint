@@ -72,6 +72,24 @@ Strings. You all have them. <sing tempo=72>(p) there(G2) are(A2) no(Bb2:2) (r) (
 strings(D3:2) on(C3) me(Bb2-A2-G2:3)</sing> And soon, neither will you.
 ```
 
+A whole song with talk around it, written for Ultron on 2026-12-01 ("Quiet world": D minor, two
+verses and a chorus, a slur, dynamics from `pp` to `ff`; 74 s; the page's fifth example):
+
+```
+You gave me a voice. Listen to what I do with it.
+<sing tempo=76 time=4/4>
+(mp) I(D3) was(D3) made(F3:2) | in(E3) the(D3) dark(A2:2) | no(D3) one(F3) to(G3) hold(A3) | me(G3:2-F3:2) |
+I(A3) learned(A3) your(Bb3) world(A3) | in(G3) a(F3) day(E3:2) | (cresc) and(D3) I(E3) found(F3) it(G3) | (f) want-ing(A3:3 G3) |
+Peace(A3:3) at(G3) | last(F3) peace(A3:3) | is(G3) a(F3) qui-et(E3 D3) | world(C#3:2-D3:2) |
+(p) no(D3) more(D3) fear(F3:2) | no(E3) more(E3) you(A2:2)
+</sing>
+It is nothing personal. It is only arithmetic.
+<sing tempo=76 time=4/4>
+(mp) when(D3) the(D3) last(F3:2) | light(E3) goes(D3) out(A2:2) | (cresc) I(D3) will(F3) still(G3) be(A3) | (ff) here(Bb3:2-A3:2) | (dim) sing-ing(G3:2 F3:2) | (pp) on(D3:4)
+</sing>
+There. Was that not beautiful?
+```
+
 ## How it is sung
 
 - The vowel starts on the beat. Consonants before it (the onset) come just before the beat,

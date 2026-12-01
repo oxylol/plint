@@ -241,12 +241,12 @@ async function run(browser, size) {
 
   // the examples: each fills the box and shows which is in it
   const chips = await page.$$('#examples .chip');
-  check(`${tag} four examples`, chips.length === 4);
+  check(`${tag} five examples`, chips.length === 5);
   await page.click('#examples .chip[data-i="2"]');
   const val = await page.$eval('#text', (t) => t.value);
   const pressed = await page.$$eval('#examples .chip', (cs) => cs.map((c) => c.getAttribute('aria-pressed')));
   check(`${tag} tapping the song fills the box with it`, val.startsWith('<sing tempo=100 time=3/4>') && val.includes('Dai-sy'), val.slice(0, 40));
-  check(`${tag} the example in the box is marked`, JSON.stringify(pressed) === JSON.stringify(['false', 'false', 'true', 'false']), pressed);
+  check(`${tag} the example in the box is marked`, JSON.stringify(pressed) === JSON.stringify(['false', 'false', 'true', 'false', 'false']), pressed);
 
   // a song: sung words get their band; the list grows; it plays while the rest is made
   const s2 = await speak(page);
