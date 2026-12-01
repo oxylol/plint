@@ -26,6 +26,7 @@ pub mod phone;
 pub mod phrase;
 pub mod stress;
 pub mod syllable;
+pub mod timing;
 
 use std::fmt;
 
@@ -35,6 +36,7 @@ pub use lexicon::Source;
 pub use normalize::{Break, Hyphens};
 pub use phone::{Manner, Phoneme, Place, Stress, Sym};
 pub use phrase::PhraseKind;
+pub use timing::Timing;
 
 /// Where a phone sits in its syllable.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -159,6 +161,8 @@ pub struct Options {
     pub weak_forms: bool,
     pub allophones: AllophoneRules,
     pub durations: DurationRules,
+    /// The speaker's numbers for the pauses and the duration rules (Klatt's by default).
+    pub timing: Timing,
 }
 
 impl Default for Options {
@@ -169,6 +173,7 @@ impl Default for Options {
             weak_forms: true,
             allophones: AllophoneRules::default(),
             durations: DurationRules::default(),
+            timing: Timing::default(),
         }
     }
 }
@@ -181,14 +186,14 @@ pub fn analyse(text: &str) -> Utterance {
 /// Analyse a text.
 pub fn analyse_with(text: &str, opts: &Options) -> Utterance {
     let items = normalize::normalize(text, opts.hyphens);
-    let raw = phrase::group(&items);
+    let raw = phrase::group_with(&items, &opts.timing);
     let rate = if opts.rate > 0.0 { opts.rate } else { 1.0 };
     let mut index = 0;
     let mut phrases = Vec::with_capacity(raw.len());
     for rp in &raw {
         let mut words = pronounce_phrase(&rp.words, opts, &mut index);
         allophones::apply(&mut words, &opts.allophones);
-        klatt::apply(&mut words, &opts.durations, rate);
+        klatt::apply_with(&mut words, &opts.durations, rate, &opts.timing, rp.kind != PhraseKind::Continuation);
         phrases.push(Phrase { kind: rp.kind, end: rp.end, pause_ms: rp.pause_ms / rate, words });
     }
     Utterance { text: text.to_string(), phrases }

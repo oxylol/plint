@@ -7,8 +7,14 @@
 //! Options: `--every N` (frames between printed rows, default 10; 1 is every frame),
 //! `--tsv` (all frames as `ms f0 level phone`, nothing else), `--stats` (F0 median,
 //! percentiles, range in semitones, syllables a second), `--expr X` (expressiveness),
-//! `--rate X`, `--base HZ` (baseline), `--range ST`, `--file F` (read the text from a file).
+//! `--rate X`, `--base HZ` (baseline), `--range ST`, `--file F` (read the text from a file),
+//! `--set key=value` (any speech setting, `speech::Params::set`).
 //! Without a text, lines from stdin.
+//!
+//! `prosody-cli --manner lines.tsv [--set key=value ...]` prints, for every `name<TAB>text`
+//! line of the file, one line of JSON with the plan of that text: the phrases (kind, pause),
+//! the words (times, stress, accent), the phones, the tones, and F0, voicing and loudness
+//! every 10 ms. That is what `tools/manner.py` compares with a recorded voice (`MANNER.md`).
 
 use prosody::{reply, song, speech, track, Performance};
 use std::io::{BufRead, Read};
@@ -20,6 +26,7 @@ fn main() {
     let mut tsv = false;
     let mut stats_only = false;
     let mut texts: Vec<String> = Vec::new();
+    let mut manner: Option<String> = None;
     let mut args = std::env::args().skip(1);
     while let Some(a) = args.next() {
         match a.as_str() {
@@ -30,6 +37,18 @@ fn main() {
             "--rate" => sp.rate = args.next().and_then(|v| v.parse().ok()).unwrap_or(sp.rate),
             "--base" => sp.base_hz = args.next().and_then(|v| v.parse().ok()).unwrap_or(sp.base_hz),
             "--range" => sp.range_st = args.next().and_then(|v| v.parse().ok()).unwrap_or(sp.range_st),
+            "--manner" => manner = args.next(),
+            "--set" => {
+                let kv = args.next().unwrap_or_default();
+                let Some((k, v)) = kv.split_once('=') else {
+                    eprintln!("--set {kv}: key=value");
+                    std::process::exit(2);
+                };
+                if let Err(e) = sp.set(k, v) {
+                    eprintln!("--set {kv}: {e}");
+                    std::process::exit(2);
+                }
+            }
             "--file" => {
                 let f = args.next().unwrap_or_default();
                 let mut s = String::new();
@@ -44,6 +63,16 @@ fn main() {
             }
             _ => texts.push(a),
         }
+    }
+    if let Some(f) = manner {
+        let src = std::fs::read_to_string(&f).unwrap_or_else(|e| panic!("{f}: {e}"));
+        for l in src.lines().filter(|l| !l.trim().is_empty() && !l.starts_with('#')) {
+            let mut c = l.split('\t');
+            if let (Some(name), Some(text)) = (c.next(), c.next()) {
+                println!("{}", manner_json(name, text, &sp));
+            }
+        }
+        return;
     }
     let run = |t: &str| match reply::render(t, &sp, &so) {
         Ok(p) => {
@@ -135,4 +164,110 @@ fn print_all(text: &str, p: &Performance, every: usize) {
         let t = track::frame_time(i);
         println!("{t:>7.1}  {:>7.1}  {:>8.1}  {}", p.f0_hz[i], p.level_db[i], phone_name(p, t));
     }
+}
+
+fn json_str(s: &str) -> String {
+    let mut o = String::from("\"");
+    for c in s.chars() {
+        match c {
+            '"' => o.push_str("\\\""),
+            '\\' => o.push_str("\\\\"),
+            c if (c as u32) < 0x20 => o.push(' '),
+            c => o.push(c),
+        }
+    }
+    o.push('"');
+    o
+}
+
+/// The plan of one spoken line as JSON (see the head of this file). Times in ms from the
+/// first phone; `f0`, `voiced` (1 a sonorant, 2 a voiced obstruent, 0 else) and `level` every
+/// 10 ms; a phone is `[symbol, start, end, word, syllable, stress]`.
+fn manner_json(name: &str, text: &str, sp: &speech::Params) -> String {
+    let u = speech::analyse(text, sp);
+    let p = speech::render(&u, sp);
+    let mut words: Vec<String> = Vec::new();
+    let mut phrases: Vec<String> = Vec::new();
+    for (pi, ph) in u.phrases.iter().enumerate() {
+        let (mut first, mut last) = (usize::MAX, 0usize);
+        for w in &ph.words {
+            first = first.min(w.index);
+            last = last.max(w.index);
+            let mine: Vec<&prosody::TimedPhone> = p.phones.iter().filter(|x| x.phone.word == w.index).collect();
+            let (a, b) = match (mine.first(), mine.last()) {
+                (Some(a), Some(b)) => (a.start_ms, b.end_ms),
+                _ => (0.0, 0.0),
+            };
+            let tone = p.tones.iter().find(|t| t.word == Some(w.index) && t.label.is_accent());
+            words.push(format!(
+                "{{\"i\":{},\"text\":{},\"start\":{:.1},\"end\":{:.1},\"function\":{},\"weak\":{},\"emphasis\":{},\"syl\":{},\"stressed\":{},\"accent\":{},\"nuclear\":{},\"phrase\":{}}}",
+                w.index,
+                json_str(&w.text),
+                a,
+                b,
+                w.function_word,
+                w.weak,
+                w.emphasis,
+                w.syllables.len(),
+                w.syllables.iter().any(|s| s.stress.is_stressed()),
+                tone.map(|t| json_str(t.label.as_str())).unwrap_or_else(|| "null".into()),
+                tone.is_some_and(|t| t.nuclear),
+                pi
+            ));
+        }
+        phrases.push(format!(
+            "{{\"kind\":\"{:?}\",\"end\":{},\"pause\":{:.1},\"first\":{},\"last\":{}}}",
+            ph.kind,
+            ph.end.map(|b| format!("\"{b:?}\"")).unwrap_or_else(|| "null".into()),
+            ph.pause_ms,
+            first,
+            last
+        ));
+    }
+    let phones: Vec<String> = p
+        .phones
+        .iter()
+        .map(|x| {
+            format!(
+                "[\"{}\",{:.1},{:.1},{},{},{}]",
+                x.phone.symbol.as_str(),
+                x.start_ms,
+                x.end_ms,
+                x.phone.word,
+                x.syllable,
+                match x.phone.stress {
+                    english::Stress::Primary => 1,
+                    english::Stress::Secondary => 2,
+                    english::Stress::Unstressed => 0,
+                }
+            )
+        })
+        .collect();
+    let tones: Vec<String> =
+        p.tones.iter().map(|t| format!("[\"{}\",{:.1},{:.2}]", t.label.as_str(), t.time_ms, t.hz)).collect();
+    let (mut f0, mut voiced, mut level) = (Vec::new(), Vec::new(), Vec::new());
+    for i in (0..p.frames()).step_by(4) {
+        f0.push(format!("{:.2}", p.f0_hz[i]));
+        level.push(format!("{:.2}", p.level_db[i]));
+        let v = match p.phone_at(track::frame_time(i)) {
+            Some(x) if x.phone.symbol.is_syllabic() || x.phone.symbol.is_sonorant_consonant() => 1,
+            Some(x) if x.phone.symbol.is_voiced() => 2,
+            _ => 0,
+        };
+        voiced.push(v.to_string());
+    }
+    format!(
+        "{{\"name\":{},\"text\":{},\"dur\":{:.1},\"syllables\":{},\"phrases\":[{}],\"words\":[{}],\"phones\":[{}],\"tones\":[{}],\"f0\":[{}],\"voiced\":[{}],\"level\":[{}]}}",
+        json_str(name),
+        json_str(text),
+        p.duration_ms,
+        p.syllable_count(),
+        phrases.join(","),
+        words.join(","),
+        phones.join(","),
+        tones.join(","),
+        f0.join(","),
+        voiced.join(","),
+        level.join(",")
+    )
 }

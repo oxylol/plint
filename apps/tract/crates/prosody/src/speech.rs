@@ -213,6 +213,8 @@ pub struct Params {
     pub smoothing_ms: f64,
     pub micro: Microprosody,
     pub loudness: Loudness,
+    /// The pauses and the duration rules' numbers that are his (`english::Timing`).
+    pub timing: english::Timing,
 }
 
 impl Default for Params {
@@ -246,13 +248,74 @@ impl Default for Params {
             smoothing_ms: 10.0,
             micro: Microprosody::default(),
             loudness: Loudness::default(),
+            timing: english::Timing::default(),
         }
+    }
+}
+
+impl Params {
+    /// Set one value by name, for experiments (`prosody-cli --set key=value`, and
+    /// `tools/manner.py --set`): a field of `Params`, `micro.<field>` or `loudness.<field>`.
+    pub fn set(&mut self, key: &str, value: &str) -> Result<(), String> {
+        let num = || value.parse::<f64>().map_err(|_| format!("{key}: {value} is not a number"));
+        let flag = || match value {
+            "1" | "true" | "on" => Ok(true),
+            "0" | "false" | "off" => Ok(false),
+            _ => Err(format!("{key}: {value} is not true or false")),
+        };
+        match key {
+            "base_hz" => self.base_hz = num()?,
+            "range_st" => self.range_st = num()?,
+            "declination_st_per_s" => self.declination_st_per_s = num()?,
+            "declination_max_st" => self.declination_max_st = num()?,
+            "downstep" => self.downstep = num()?,
+            "downstep_floor" => self.downstep_floor = num()?,
+            "accent_height" => self.accent_height = num()?,
+            "nuclear_height" => self.nuclear_height = num()?,
+            "emphasis_height" => self.emphasis_height = num()?,
+            "final_low" => self.final_low = num()?,
+            "high_boundary" => self.high_boundary = num()?,
+            "continuation_low" => self.continuation_low = num()?,
+            "continuation_rise" => self.continuation_rise = num()?,
+            "max_speed_st_per_s" => self.max_speed_st_per_s = num()?,
+            "valley_dip" => self.valley_dip = num()?,
+            "valley_min_gap_ms" => self.valley_min_gap_ms = num()?,
+            "start_before_high" => self.start_before_high = num()?,
+            "start_before_low" => self.start_before_low = num()?,
+            "exclamation_range" => self.exclamation_range = num()?,
+            "expressiveness" => self.expressiveness = num()?,
+            "rate" => self.rate = num()? as f32,
+            "floor_hz" => self.floor_hz = num()?,
+            "ceiling_hz" => self.ceiling_hz = num()?,
+            "deaccent_given" => self.deaccent_given = flag()?,
+            "avoid_clash" => self.avoid_clash = flag()?,
+            "smoothing_ms" => self.smoothing_ms = num()?,
+            "micro.intrinsic_st" => self.micro.intrinsic_st = num()?,
+            "micro.voiceless_raise_st" => self.micro.voiceless_raise_st = num()?,
+            "micro.voiceless_decay_ms" => self.micro.voiceless_decay_ms = num()?,
+            "micro.voiced_dip_st" => self.micro.voiced_dip_st = num()?,
+            "loudness.stress_db" => self.loudness.stress_db = num()?,
+            "loudness.accent_db" => self.loudness.accent_db = num()?,
+            "loudness.nuclear_db" => self.loudness.nuclear_db = num()?,
+            "loudness.emphasis_db" => self.loudness.emphasis_db = num()?,
+            "loudness.declination_db_per_s" => self.loudness.declination_db_per_s = num()?,
+            "loudness.declination_max_db" => self.loudness.declination_max_db = num()?,
+            "loudness.final_drop_db" => self.loudness.final_drop_db = num()?,
+            "loudness.rising_drop_db" => self.loudness.rising_drop_db = num()?,
+            "loudness.final_drop_ms" => self.loudness.final_drop_ms = num()?,
+            "loudness.smoothing_ms" => self.loudness.smoothing_ms = num()?,
+            _ => match key.strip_prefix("timing.") {
+                Some(k) => return self.timing.set(k, value),
+                None => return Err(format!("no speech setting called {key}")),
+            },
+        }
+        Ok(())
     }
 }
 
 /// Analyse a text with the front end at `p.rate`.
 pub fn analyse(text: &str, p: &Params) -> Utterance {
-    english::analyse_with(text, &english::Options { rate: p.rate, ..Default::default() })
+    english::analyse_with(text, &english::Options { rate: p.rate, timing: p.timing.clone(), ..Default::default() })
 }
 
 /// Analyse and render a text.

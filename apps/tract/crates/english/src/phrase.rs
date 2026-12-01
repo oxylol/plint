@@ -3,6 +3,7 @@
 
 use crate::function_words;
 use crate::normalize::{Break, Item, NWord};
+use crate::timing::Timing;
 
 /// What a phrase is, for intonation later.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -20,14 +21,7 @@ pub enum PhraseKind {
 /// "a brief pause"; 200 ms in M. Huckvale's summary of the rules, UCL course "Measuring timing
 /// and rhythm"); the others are this crate's choice, longer for stronger breaks.
 pub fn pause_ms(b: Option<Break>, sentence_final: bool) -> f32 {
-    match b {
-        Some(Break::Comma) | Some(Break::Paren) => 200.0,
-        Some(Break::Dash) => 300.0,
-        Some(Break::Colon) | Some(Break::Semicolon) => 350.0,
-        Some(Break::Ellipsis) if sentence_final => 700.0,
-        Some(Break::Ellipsis) => 500.0,
-        Some(Break::Period) | Some(Break::Exclamation) | Some(Break::Question) | None => 600.0,
-    }
+    Timing::default().pause_ms(b, sentence_final)
 }
 
 #[derive(Clone, Debug)]
@@ -51,8 +45,13 @@ fn is_wh(w: &str) -> bool {
         || w.strip_suffix("'re").is_some_and(function_words::is_wh_word)
 }
 
-/// Group items into phrases.
+/// Group items into phrases, with the default pauses.
 pub fn group(items: &[Item]) -> Vec<RawPhrase> {
+    group_with(items, &Timing::default())
+}
+
+/// Group items into phrases, with a speaker's pauses.
+pub fn group_with(items: &[Item], timing: &Timing) -> Vec<RawPhrase> {
     // 1. words and the (strongest) break after them
     let mut chunks: Vec<(Vec<NWord>, Option<Break>)> = Vec::new();
     let mut cur: Vec<NWord> = Vec::new();
@@ -118,7 +117,7 @@ pub fn group(items: &[Item]) -> Vec<RawPhrase> {
                 _ => PhraseKind::Statement,
             }
         };
-        out.push(RawPhrase { words: words.clone(), end: *end, kind, pause_ms: pause_ms(*end, fin) });
+        out.push(RawPhrase { words: words.clone(), end: *end, kind, pause_ms: timing.pause_ms(*end, fin) });
         if fin {
             sentence_start = i + 1;
         }

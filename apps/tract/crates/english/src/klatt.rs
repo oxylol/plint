@@ -37,6 +37,7 @@
 
 use crate::allophones::{get, get_mut, locs, Loc};
 use crate::phone::{Manner, Stress, Sym};
+use crate::timing::Timing;
 use crate::{Position, Word};
 
 /// Which rules run (all by default). Rule 1, pause insertion, is the phrasing's pauses.
@@ -256,9 +257,14 @@ fn contexts(words: &[Word]) -> Vec<Ctx> {
     out
 }
 
-/// The duration of each phone of a phrase, in ms at rate 1, and the rule factors applied
-/// (for tests and the CLI).
+/// The duration of each phone of a phrase, in ms at rate 1, by Klatt's numbers.
 pub fn durations(words: &[Word], rules: &DurationRules) -> Vec<f32> {
+    durations_with(words, rules, &Timing::default(), true)
+}
+
+/// The same with a speaker's numbers; `sentence_final` says whether the phrase ends its
+/// sentence (the lengthening before the pause can differ).
+pub fn durations_with(words: &[Word], rules: &DurationRules, timing: &Timing, sentence_final: bool) -> Vec<f32> {
     let cx = contexts(words);
     let n = cx.len();
     let mut out = Vec::with_capacity(n);
@@ -270,12 +276,12 @@ pub fn durations(words: &[Word], rules: &DurationRules) -> Vec<f32> {
         // 2. clause-final lengthening: the syllabic segment of the syllable before a pause
         //    and the consonants of its rhyme
         if rules.clause_final && c.phrase_final_syl && (c.syllabic || c.loc.pos == Position::Coda) {
-            prcnt *= 1.4;
+            prcnt *= if sentence_final { timing.sentence_final } else { timing.clause_final };
         }
         // 3. non-phrase-final shortening; a phrase-final postvocalic liquid or nasal lengthens
         if rules.phrase_final {
             if c.syllabic && !c.phrase_final_syl {
-                prcnt *= 0.6;
+                prcnt *= timing.non_phrase_final;
             }
             if c.phrase_final_syl
                 && c.loc.pos == Position::Coda
@@ -361,7 +367,11 @@ pub fn durations(words: &[Word], rules: &DurationRules) -> Vec<f32> {
 
 /// Set every phone's duration in a phrase.
 pub fn apply(words: &mut [Word], rules: &DurationRules, rate: f32) {
-    let d = durations(words, rules);
+    apply_with(words, rules, rate, &Timing::default(), true)
+}
+
+pub fn apply_with(words: &mut [Word], rules: &DurationRules, rate: f32, timing: &Timing, sentence_final: bool) {
+    let d = durations_with(words, rules, timing, sentence_final);
     let ls = locs(words);
     for (l, dur) in ls.into_iter().zip(d) {
         get_mut(words, l).duration_ms = dur / rate;
