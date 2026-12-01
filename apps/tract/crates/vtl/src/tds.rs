@@ -312,6 +312,37 @@ pub struct RadiatedFlow {
 const NUM_SECTIONS: usize = Tube::NUM_SECTIONS;
 const NUM_BRANCH_CURRENTS: usize = TdsModel::NUM_BRANCH_CURRENTS;
 
+/// The network components of a tube section that prepare_time_step() makes from its geometry
+/// and walls alone, kept with what they were made from (Plint's own, not in the C++): half of
+/// the sections (trachea, nose, sinuses, piriform fossa) are the same in every time step, and
+/// the components are a dozen divisions and square roots a section. The same numbers: they are
+/// taken from here only when every input has the same bits as when they were computed.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+struct SectionComponents {
+    valid: bool,
+    // What they were made from.
+    area: f64,
+    length: f64,
+    volume: f64,
+    mw: f64,
+    bw: f64,
+    kw: f64,
+    time_step: f64,
+    soft_walls: bool,
+    // The components: L, C, R (both), alpha, the factors of the wall current and of its first
+    // derivative in beta, Lw (in the term of its second derivative), and E.
+    l: f64,
+    c: f64,
+    r: f64,
+    alpha: f64,
+    has_wall: bool,
+    beta_current: f64,
+    beta_rate: f64,
+    lw: f64,
+    e_valid: bool,
+    e: f64,
+}
+
 pub struct TdsModel {
     pub flow_source_amp: f64,
     /// Where the periodic volume velocity source is (-1: none).
@@ -375,6 +406,8 @@ pub struct TdsModel {
     /// Elevation of the tongue tip side (TS3 of the vocal tract model).
     tongue_tip_side_elevation: f64,
     random_number_generator: Mt19937,
+    /// See SectionComponents.
+    section_components: [SectionComponents; NUM_SECTIONS],
 }
 
 impl Default for TdsModel {
@@ -480,6 +513,7 @@ impl TdsModel {
             teeth_position: 0.0,
             tongue_tip_side_elevation: 0.0,
             random_number_generator: Mt19937::default(),
+            section_components: [SectionComponents::default(); NUM_SECTIONS],
         };
 
         let tube = Tube::new();
@@ -1064,6 +1098,33 @@ impl TdsModel {
             }
 
             ts.s = 0.0; // No pressure source at the inlet of the section
+
+            // The components of this geometry and these walls are known from a time step before.
+            let known = &mut self.section_components[i];
+            if known.valid
+                && (known.area.to_bits() == ts.area.to_bits())
+                && (known.length.to_bits() == ts.length.to_bits())
+                && (known.volume.to_bits() == ts.volume.to_bits())
+                && (known.mw.to_bits() == ts.mw.to_bits())
+                && (known.bw.to_bits() == ts.bw.to_bits())
+                && (known.kw.to_bits() == ts.kw.to_bits())
+                && (known.time_step.to_bits() == time_step.to_bits())
+                && (known.soft_walls == soft_walls)
+            {
+                ts.l = known.l;
+                ts.c = known.c;
+                ts.r = [known.r, known.r];
+                ts.alpha = known.alpha;
+                ts.beta = 0.0;
+                if known.has_wall {
+                    ts.beta = ts.alpha
+                        * (ts.wall_current * known.beta_current
+                            + ts.wall_current_rate * known.beta_rate
+                            + ts.wall_current_rate2 * known.lw * (THETA1 / THETA));
+                }
+                continue;
+            }
+
             let circ = 2.0 * (ts.area * M_PI).sqrt();
 
             let is_sinus = (Tube::FIRST_SINUS_SECTION..=Tube::LAST_SINUS_SECTION).contains(&i);
@@ -1095,6 +1156,22 @@ impl TdsModel {
                 ts.r[1] = ts.r[0];
             }
 
+            *known = SectionComponents {
+                valid: true,
+                area: ts.area,
+                length: ts.length,
+                volume: ts.volume,
+                mw: ts.mw,
+                bw: ts.bw,
+                kw: ts.kw,
+                time_step,
+                soft_walls,
+                l: ts.l,
+                c: ts.c,
+                r: ts.r[0],
+                ..SectionComponents::default()
+            };
+
             // The alpha and beta values for the wall vibration.
             ts.alpha = 0.0;
             ts.beta = 0.0;
@@ -1115,12 +1192,22 @@ impl TdsModel {
                 let lw = ts.mw / surface;
                 let cw = surface / ts.kw;
 
-                ts.alpha = 1.0 / (lw / (time_step * time_step * THETA * THETA) + rw / (time_step * THETA) + 1.0 / cw);
+                // C++: the two sums are written out in alpha and in beta.
+                let beta_current = lw / (time_step * time_step * THETA * THETA) + rw / (time_step * THETA);
+                let beta_rate = lw * (THETA1 / THETA + 1.0) / (time_step * THETA) + rw * (THETA1 / THETA);
+
+                ts.alpha = 1.0 / (beta_current + 1.0 / cw);
                 ts.beta = ts.alpha
-                    * (ts.wall_current * (lw / (time_step * time_step * THETA * THETA) + rw / (time_step * THETA))
-                        + ts.wall_current_rate * (lw * (THETA1 / THETA + 1.0) / (time_step * THETA) + rw * (THETA1 / THETA))
+                    * (ts.wall_current * beta_current
+                        + ts.wall_current_rate * beta_rate
                         + ts.wall_current_rate2 * lw * (THETA1 / THETA));
+
+                known.has_wall = true;
+                known.beta_current = beta_current;
+                known.beta_rate = beta_rate;
+                known.lw = lw;
             }
+            known.alpha = ts.alpha;
         }
 
         self.do_network_initialization = false;
@@ -1228,7 +1315,13 @@ impl TdsModel {
                 source_amp += self.flow_source_amp;
             }
 
-            let d = time_step * THETA / (ts.c + ts.alpha);
+            // C++: E is computed for every section in every time step.
+            let known = &mut self.section_components[i];
+            if !known.e_valid {
+                known.e = time_step * THETA / (ts.c + ts.alpha);
+                known.e_valid = true;
+            }
+            let d = known.e;
             ts.e = d;
             ts.d = ts.pressure + time_step * THETA1 * ts.pressure_rate - d * (ts.beta - source_amp);
         }
@@ -2040,64 +2133,101 @@ impl TdsModel {
 
     /// Solves the linear system of equations with the Cholesky factorization (in the symmetric
     /// envelope of the matrix).
+    ///
+    /// The C++ loops, with every number computed by the same operations in the same order, but
+    /// laid out for speed (this is a quarter of a synthesis):
+    /// - A row of the envelope is the unbroken stretch of columns from its first one to the
+    ///   diagonal (init_model() fills filled_row_index_symmetric_envelope so), so the sums run
+    ///   over slices instead of index lists.
+    /// - The forward substitution of row k is done right after the factorization of column k
+    ///   (it needs row k and the rows before it, which are final by then), so the two chains of
+    ///   divisions overlap in the processor.
+    /// - In `fm[i][k] -= fm[i][j] * fm[k][j]`, the columns j before the first one of row i are
+    ///   outside the envelope of row i: zeros that nothing writes. Subtracting 0 * fm[k][j]
+    ///   leaves a number that is not zero as it is, so those terms are left out, unless
+    ///   fm[i][k] is a zero (whose sign they can change) or a fm[k][j] is not finite (then
+    ///   fm[k][k], which holds their squares, is NaN, and 0 * fm[k][j] is not 0).
     pub fn solve_equations_cholesky(&mut self) {
+        const N: usize = NUM_BRANCH_CURRENTS;
         let fm = &mut *self.factorization_matrix;
-        let row_count = &self.num_filled_row_values_symmetric_envelope;
-        let row_index = &*self.filled_row_index_symmetric_envelope;
+        let matrix = &*self.matrix;
         let col_count = &self.num_filled_column_values_symmetric_envelope;
         let col_index = &*self.filled_column_index_symmetric_envelope;
-        let rows = |k: usize| row_index[k][..row_count[k] as usize].iter().map(|&j| j as usize);
-        let cols = |k: usize| col_index[k][..col_count[k] as usize].iter().map(|&i| i as usize);
+        let sol = &mut self.solution_vector;
+        let flow = &mut self.flow_vector;
+
+        // The first column of each row in the envelope.
+        let mut first = [0usize; N];
+        for (k, f) in first.iter_mut().enumerate() {
+            let n = self.num_filled_row_values_symmetric_envelope[k] as usize;
+            debug_assert!(self.filled_row_index_symmetric_envelope[k][..n].iter().enumerate().all(|(m, &j)| j as usize == k - n + m));
+            *f = k - n;
+        }
 
         // Negate the whole matrix and the right-hand side vector.
-        for i in 0..NUM_BRANCH_CURRENTS {
-            fm[i][i] = -self.matrix[i][i];
-            // Row i without the main diagonal element.
-            for j in rows(i) {
-                fm[i][j] = -self.matrix[i][j];
+        for i in 0..N {
+            let f = first[i];
+            // Row i without the main diagonal element, then the main diagonal element.
+            for (x, &m) in fm[i][f..=i].iter_mut().zip(&matrix[i][f..=i]) {
+                *x = -m;
             }
         }
 
-        for x in self.solution_vector.iter_mut() {
+        for x in sol.iter_mut() {
             *x = -*x;
         }
 
-        // The Cholesky factorization.
-        for k in 0..NUM_BRANCH_CURRENTS {
-            for j in rows(k) {
-                fm[k][k] -= fm[k][j] * fm[k][j];
+        // The Cholesky factorization, with the forward substitution.
+        for k in 0..N {
+            let f = first[k];
+            let (upper, lower) = fm.split_at_mut(k + 1);
+            let row_k = &mut upper[k];
+
+            let mut d = row_k[k];
+            for &x in &row_k[f..k] {
+                d -= x * x;
             }
 
-            if fm[k][k] < 0.0 {
+            if d < 0.0 {
                 println!("Error: Cholesky factorization: Matrix is not positive definite!");
             }
-            fm[k][k] = fm[k][k].sqrt();
+            d = d.sqrt();
+            row_k[k] = d;
+
+            // Row k without the main diagonal element.
+            let lk = &row_k[f..k];
+            let all_finite = !d.is_nan();
 
             // Column k without the main diagonal element.
-            for i in cols(k) {
-                // Row k without the main diagonal element.
-                for j in rows(k) {
-                    fm[i][k] -= fm[i][j] * fm[k][j];
+            for &i in &col_index[k][..col_count[k] as usize] {
+                let i = i as usize;
+                let row_i = &mut lower[i - k - 1];
+                let mut x = row_i[k];
+                // Row i starts at first[i]: before it there are zeros only.
+                let skip = if all_finite && (x != 0.0) { first[i].saturating_sub(f).min(k - f) } else { 0 };
+                for (&a, &b) in row_i[f + skip..k].iter().zip(&lk[skip..]) {
+                    x -= a * b;
                 }
-
-                fm[i][k] /= fm[k][k];
+                row_i[k] = x / d;
             }
-        }
 
-        // Forward substitution.
-        for k in 0..NUM_BRANCH_CURRENTS {
-            for j in rows(k) {
-                self.solution_vector[k] -= fm[k][j] * self.solution_vector[j];
+            // Forward substitution.
+            let mut x = sol[k];
+            for (&a, &b) in lk.iter().zip(&sol[f..k]) {
+                x -= a * b;
             }
-            self.solution_vector[k] /= fm[k][k];
+            sol[k] = x / d;
         }
 
         // Backward substitution.
-        for k in (0..NUM_BRANCH_CURRENTS).rev() {
-            for i in cols(k) {
-                self.solution_vector[k] -= fm[i][k] * self.flow_vector[i];
+        for k in (0..N).rev() {
+            let mut x = sol[k];
+            for &i in &col_index[k][..col_count[k] as usize] {
+                let i = i as usize;
+                x -= fm[i][k] * flow[i];
             }
-            self.flow_vector[k] = self.solution_vector[k] / fm[k][k];
+            sol[k] = x;
+            flow[k] = x / fm[k][k];
         }
     }
 
