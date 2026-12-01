@@ -1,0 +1,20 @@
+# Sentences that start with "A" (heard as "The" in the Harvard set, LISTEN.md), with the same
+# sentences starting with "The" as the control, and short function words inside a sentence.
+# Harvard sentences from lists 4 to 20 (not the three lists of harvard.tsv) and four written for
+# this. Put together 2026-12-01. name<TAB>text
+s01	A rod is used to catch pink salmon.
+s02	A pot of tea helps to pass the evening.
+s03	A king ruled the state in the early days.
+s04	A wisp of cloud hung in the blue air.
+s05	A cup of sugar makes sweet fudge.
+s06	A dog ran across the road.
+s07	A boy fell from the window.
+s08	A large size in stockings is hard to sell.
+s09	The rod is used to catch pink salmon.
+s10	The king ruled the state in the early days.
+s11	The dog ran across the road.
+s12	The boy fell from the window.
+s13	He gave it to a man at the door.
+s14	It was in a box on the shelf.
+s15	She had a cat and a dog.
+s16	You are to be at the gate by ten.

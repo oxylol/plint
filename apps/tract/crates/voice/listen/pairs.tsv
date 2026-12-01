@@ -1,0 +1,107 @@
+# Minimal pairs for the consonants, put together 2026-12-01 (LISTEN.md, the consonant round): each
+# word once, in a neutral frame. Word-initial contrasts in "I said ___ again."; word-final ones
+# in "The word is ___." (before "again" a final /t/ or /d/ is a flap in American English, so
+# "bet again" and "bed again" are the same sounds) and a few of them in the other frame as a
+# control. The third column's first word is the group `wer_sets.py` counts the targets by.
+# name<TAB>text<TAB>group and what it is a pair with
+# Voiced against voiceless stops at the start of a word.
+pv01	I said bat again.	voiced-onset b/p
+pv02	I said pat again.	voiceless-onset
+pv03	I said dip again.	voiced-onset d/t
+pv04	I said tip again.	voiceless-onset
+pv05	I said gap again.	voiced-onset g/k
+pv06	I said cap again.	voiceless-onset
+pv07	I said bill again.	voiced-onset
+pv08	I said pill again.	voiceless-onset
+pv09	I said down again.	voiced-onset
+pv10	I said town again.	voiceless-onset
+pv11	I said gold again.	voiced-onset
+pv12	I said cold again.	voiceless-onset
+pv13	I said bear again.	voiced-onset
+pv14	I said pear again.	voiceless-onset
+pv15	I said dime again.	voiced-onset
+pv16	I said time again.	voiceless-onset
+pv17	I said goat again.	voiced-onset
+pv18	I said coat again.	voiceless-onset
+# The same in a cluster with /r/ or /l/, and between vowels.
+pc01	I said bride again.	voiced-cluster br/pr
+pc02	I said pride again.	voiceless-cluster
+pc03	I said drip again.	voiced-cluster dr/tr
+pc04	I said trip again.	voiceless-cluster
+pc05	I said glass again.	voiced-cluster gl/kl
+pc06	I said class again.	voiceless-cluster
+pc07	I said blade again.	voiced-cluster
+pc08	I said played again.	voiceless-cluster
+pc09	I said grow again.	voiced-cluster
+pc10	I said crow again.	voiceless-cluster
+pc11	I said rabbit again.	voiced-medial
+pc12	I said rapid again.	voiceless-medial
+pc13	I said bigger again.	voiced-medial
+pc14	I said bicker again.	voiceless-medial
+pc15	I said robber again.	voiced-medial
+pc16	I said rocker again.	voiceless-medial
+# Voiced against voiceless stops at the end of a word, before a pause.
+pf01	The word is cab.	voiced-coda b/p
+pf02	The word is cap.	voiceless-coda
+pf03	The word is bed.	voiced-coda d/t
+pf04	The word is bet.	voiceless-coda
+pf05	The word is bag.	voiced-coda g/k
+pf06	The word is back.	voiceless-coda
+pf07	The word is rib.	voiced-coda
+pf08	The word is rip.	voiceless-coda
+pf09	The word is side.	voiced-coda
+pf10	The word is sight.	voiceless-coda
+pf11	The word is dug.	voiced-coda
+pf12	The word is duck.	voiceless-coda
+pf13	The word is robe.	voiced-coda
+pf14	The word is rope.	voiceless-coda
+pf15	The word is pig.	voiced-coda
+pf16	The word is pick.	voiceless-coda
+# ... and before a vowel (the labials and velars, which do not flap).
+pf17	I said cab again.	voiced-coda-vowel
+pf18	I said cap again.	voiceless-coda-vowel
+pf19	I said bag again.	voiced-coda-vowel
+pf20	I said back again.	voiceless-coda-vowel
+pf21	I said lab again.	voiced-coda-vowel
+pf22	I said lap again.	voiceless-coda-vowel
+# /r/, /l/ and /w/ at the start of a word.
+pl01	I said rip again.	r
+pl02	I said lip again.	l
+pl03	I said whip again.	w
+pl04	I said right again.	r
+pl05	I said light again.	l
+pl06	I said white again.	w
+pl07	I said rock again.	r
+pl08	I said lock again.	l
+pl09	I said road again.	r
+pl10	I said load again.	l
+pl11	I said red again.	r
+pl12	I said led again.	l
+pl13	I said wed again.	w
+pl14	I said ray again.	r
+pl15	I said lay again.	l
+pl16	I said way again.	w
+# ... and at the end.
+pl17	The word is car.	r-coda
+pl18	The word is call.	l-coda
+pl19	The word is four.	r-coda
+pl20	The word is fall.	l-coda
+pl21	The word is beer.	r-coda
+pl22	The word is bill.	l-coda
+# Plurals and other final consonants, against the word without them.
+pp01	The word is cats.	plural
+pp02	The word is cat.	singular
+pp03	The word is dogs.	plural
+pp04	The word is dog.	singular
+pp05	The word is bees.	plural
+pp06	The word is bee.	singular
+pp07	The word is lemons.	plural
+pp08	The word is lemon.	singular
+pp09	The word is bonds.	plural
+pp10	The word is bond.	singular
+pp11	The word is planks.	plural
+pp12	The word is plank.	singular
+pp13	I said dogs again.	plural-vowel
+pp14	I said dog again.	singular-vowel
+pp15	I said lemons again.	plural-vowel
+pp16	I said lemon again.	singular-vowel
