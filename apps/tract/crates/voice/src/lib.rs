@@ -20,6 +20,7 @@
 //!
 //! `say` (src/bin) speaks a text into a WAV file; `fit_shapes` makes the speaker file again.
 
+pub mod effect;
 pub mod fit;
 pub mod lpc;
 pub mod render;
