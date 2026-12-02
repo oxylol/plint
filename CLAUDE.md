@@ -223,7 +223,10 @@ What to know before touching one. The rest is in its README.
   2026-12-01: `plint tv remote`, Bluetooth off and straight back on, when the remote is dead (keys do
   nothing until he pulls the power). That is the stick's Bluetooth jamming: it still lists the remote
   as connected, but no key reaches even the kernel. The restart brings it back in seconds and what
-  plays keeps playing. `plint tv time`, `switch`,
+  plays keeps playing. Suspected cause: phones connecting to the stick over Bluetooth (about 100 a
+  day) through Spotify's announcement, one of them each time a jam began. Since 2026-12-02 Spotify may
+  not announce (`BLUETOOTH_ADVERTISE` revoked, user-fixed; Spotify itself still works); `pm grant`
+  puts it back. `plint tv time`, `switch`,
   `tune` and `reboot` close or slow what is open, so not while something plays (they refuse).
 
 ## How to do things
