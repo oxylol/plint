@@ -80,7 +80,8 @@ class ScoreModel(Model):
             return d
         d.scores = scores
         prev = int(self.panel.days[t - 1]) if t > 0 else None
-        if self.top.due(int(self.panel.days[t]), prev, not view.holdings):
+        empty = not any(s != self.top.index for s in view.holdings) if self.top.core > 0 else not view.holdings
+        if self.top.due(int(self.panel.days[t]), prev, empty):
             d.orders = self.top.orders(ranked, view)
             buys = sum(o.weight > 0 and o.symbol not in view.holdings for o in d.orders)
             sells = sum(o.weight == 0 for o in d.orders)

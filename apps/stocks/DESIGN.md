@@ -220,6 +220,16 @@ and by construction it looks good; it says nothing about the next year. Shown fo
 on) is held back until Filip asks. The live combo's picks are made from all the records up to the evening
 they are made, as they would be in real life.
 
+## The model search
+
+Written 2026-12-02 (Filip: "keep iterating and finding better models that score better… until gains per
+iteration are under 0.05 %"). The search may tune anything, so it is kept apart from what judges it: it climbs on
+2019-01-02..2023-06-30 only; the best model of each of its steps is scored afterwards on 2023-07-01..2025-05-13,
+which picks the book; the exam stretch is run once for the picked books. The two books it gave (`found`,
+`found_last`) are new contestants: no existing model's rule changed. Their holding rule is their own, found by
+the search, unlike the one rule the other rankers share; that is the point of a search, and it is why their
+reports show the judge stretch, not the climb. Figures and method: `SEARCH.md`.
+
 ## The traps, and what closes each
 
 | trap (most of them met in Polybot) | what closes it here |

@@ -1,0 +1,29 @@
+{
+ "id": "found",
+ "title": "Search pick",
+ "what": "Found by the model search: the stocks whose last quarter's profit beat the same quarter a year before by most for their market value, with momentum and insider buying; holds 15, a week at most each.",
+ "w": {
+  "sue": 1.5,
+  "mom_12_1_vol": 0.25,
+  "frog": 0.1562,
+  "insider_cluster": 0.1172,
+  "ovn_mom": 0.1904,
+  "resid_mom": 0.1107
+ },
+ "rule": {
+  "every": "day",
+  "k": 15,
+  "hold_frac": 0.2,
+  "max_new": 8,
+  "max_hold": 5,
+  "core": 0.0
+ },
+ "found": {
+  "run": "beam",
+  "iteration": 11,
+  "book": "book1",
+  "climb": 0.5707325782806407,
+  "judge": 0.2041729613455996,
+  "tried": 24072
+ }
+}

@@ -13,6 +13,11 @@ public. The study ranks everyone, compares a fair combo (re-picked every January
 before) with the hindsight best ten, and the fair one trades on paper. It runs by itself the first time (an
 hour or two: about 5,000 reports) and again before each half year. Rules: `DESIGN.md`, "Copy trades".
 
+**Found by the search** (`found` "Search pick" and `found_last` "Search, last step", since 2026-12-01): two blends
+of published signals led by the earnings surprise, picked from 24,072 models scored by a Rust rebuild of the
+lab's book (`scorer/`), chosen on a stretch the search never saw and examined once. They read company accounts
+from the SEC's nightly file (`stocks/accounts.py`). How, and what it does not show: `SEARCH.md`.
+
 ## Keys (in `/opt/plint/.env`, then `plint up stocks`)
 
 | key | for | without it |
@@ -68,6 +73,8 @@ stocks/
   book.py  portfolio.py             the paper book; from a ranking to orders
   models/                           the contestants (rules.py, learned.py, events.py)
   copytrade/                        copy trades: House reports, the plans, the books, the study
+  search/                           the model search: signals, SEC accounts, the climb, judge and exam (SEARCH.md)
+  accounts.py                       the SEC's company accounts, fetched each evening for the found models
   learn/                            the training table, ridge / trees / net, the walk-forward schedule
   agent/                            the desk: prompts, the model calls, the budget
   sec.py  filings.py  events.py     SEC filings: results days, insider purchases
@@ -75,6 +82,7 @@ stocks/
   backtest.py  research.py          history replayed; the reports
   pipeline.py  runner.py            the evening run; the clock (every job is a child process)
   publish.py  web.py                the page's JSON; the server
+scorer/                             the Rust scorer the search uses (build.sh, search.sh)
 static/                             the page
 tests/                              unittest; `synth.py` is a made-up market with effects planted on purpose
 ```

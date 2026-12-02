@@ -1,0 +1,28 @@
+{
+ "id": "found_last",
+ "title": "Search, last step",
+ "what": "The model search's own last step, the blend it scored best on 2019-2023: the same idea pushed further. Kept beside the pick to show what over-fitting costs.",
+ "w": {
+  "sue": 1.5,
+  "mom_12_1_vol": 0.1667,
+  "frog": 0.3515,
+  "insider_cluster": 0.1172,
+  "ovn_mom": 0.1904
+ },
+ "rule": {
+  "every": "day",
+  "k": 15,
+  "hold_frac": 0.05,
+  "max_new": 4,
+  "max_hold": 10,
+  "core": 0.0
+ },
+ "found": {
+  "run": "beam",
+  "iteration": 21,
+  "book": "book2",
+  "climb": 0.6632257322218849,
+  "judge": 0.13183686728968103,
+  "tried": 24072
+ }
+}

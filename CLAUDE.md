@@ -141,6 +141,9 @@ What to know before touching one. The rest is in its README.
   now: `… stocks run` · backtests again: `… stocks research` (hours) · after changing a model's
   rule: `… stocks variant "what"`, then `… stocks reset <model>`.
   Never `research --exam` unless Filip asks: it is the held-back stretch and every run is counted.
+  The model search (`apps/stocks/SEARCH.md`, Rust scorer in `apps/stocks/scorer`, data on the array under
+  `stocks-search`) gave two books, `found` and `found_last`, that read the SEC's company accounts each evening
+  (`stocks/accounts.py`). Their exam was run once, at his asking; it is not run again.
   Never add a broker or an order call: nothing here can place a real order, and that is the point.
 - **Ultron**: celeris-1 (`CELERIS_API_KEY`) or Claude Haiku (`ULTRON_ANTHROPIC_API_KEY`; MIND in
   the page's TUNE sheet) answers as Ultron. The voice is VoiceStudio on Filip's PC

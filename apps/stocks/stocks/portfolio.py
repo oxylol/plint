@@ -20,6 +20,8 @@ class TopK:
     every: str = "day"            # "day" | "week" | "month": decide on the first trading day of each
     max_hold: int | None = None   # trading days after which a holding is sold, unless it is still in the top K
     trim_at: float = 2.0          # a holding grown past this many times its share is cut back to its share
+    core: float = 0.0             # a share of the book kept in the index fund, the picks sharing the rest (the
+    index: str = "SPY"            # search's books, stocks/search); topped up when it is a quarter away from it
 
     def due(self, day: int, prev_day: int | None, empty: bool) -> bool:
         if empty or self.every == "day" or prev_day is None:
@@ -33,8 +35,8 @@ class TopK:
         n = len(ranked)
         hold_rank = max(self.k, round(self.hold_frac * n))
         rank = {s: i + 1 for i, s in enumerate(ranked)}
-        held = view.holdings
-        share = 1.0 / self.k
+        held = {s: h for s, h in view.holdings.items() if not (self.core > 0 and s == self.index)}
+        share = (1.0 - self.core) / self.k
         empty = not held
         must, tired = [], []
         for s, h in held.items():
@@ -58,6 +60,10 @@ class TopK:
         budget = self.k if empty else self.max_new
         picks = [s for s in ranked[: 2 * self.k] if s not in held][: max(0, min(slots, budget))]
         orders += [Order(s, share, f"rank {rank[s]} of {n}") for s in picks]
+        if self.core > 0:
+            have = view.holdings[self.index].weight if self.index in view.holdings else 0.0
+            if have == 0.0 or abs(have - self.core) > 0.25 * self.core:
+                orders.append(Order(self.index, self.core, f"the index fund, {self.core:.0%} of the book"))
         return orders
 
 

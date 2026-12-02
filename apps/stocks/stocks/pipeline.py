@@ -11,6 +11,7 @@ from datetime import date, datetime, timedelta, timezone
 
 import numpy as np
 
+from .accounts import AccountsCache
 from . import cal, ingest, ledger, publish
 from .alpaca import Alpaca, AlpacaError
 from .bars import BarStore, d2s, s2d
@@ -44,6 +45,7 @@ class Lab:
         self.fits = Fits(cfg.data_dir)
         self.api = Alpaca(cfg.alpaca_key, cfg.alpaca_secret) if cfg.has_market_data else None
         self.notifier = Notifier(cfg.ntfy_url if cfg.notify != "off" else "", cfg.ntfy_token)
+        self.accounts = AccountsCache(cfg.cache_dir)
         self.sec = None
         if cfg.has_sec:
             from .sec import Sec
@@ -84,11 +86,12 @@ class Lab:
         return ids
 
     def live_panel(self, today: int) -> Panel:
-        """The days the books need: from a good year before the oldest record to today."""
+        """The days the books need: from three good years before the oldest record to today (the found models'
+        signals reach back about two years: momentum net of the market's part needs a year of slope first)."""
         sinces = [s2d(s) for s in (self.store.since(m) for m in self.model_ids()) if s]
         first = min(sinces + [today])
         y, m, d = first // 10000, first // 100 % 100, first % 100
-        start = date(y, m, d) - timedelta(days=500)
+        start = date(y, m, d) - timedelta(days=1100)
         syms: set[str] = set(self.instruments())
         month = month_of(first)
         while month <= month_of(today):
@@ -208,6 +211,19 @@ def read_filings(lab: Lab, members: list[str], now: datetime) -> dict | None:
     return None
 
 
+def read_accounts(lab: Lab, symbols: list[str]) -> None:
+    """The SEC's file of company accounts, when it has a newer one (the found models read it)."""
+    from .models.found import SPECS
+    if lab.sec is None or not any(SPECS.glob("*.json")):
+        return
+    lab.doing("reading company accounts")
+    try:
+        lab.say(lab.accounts.refresh(lab.sec, symbols))
+    except Exception as e:
+        lab.say(f"company accounts not updated: {e}; the found models use the last ones read", "warn")
+        log.debug(traceback.format_exc())
+
+
 def read_house(lab: Lab) -> None:
     """The House trade reports filed since the last look, for the copy combo (once its study has run)."""
     if "copy" not in lab.model_ids():
@@ -247,6 +263,10 @@ def decide(lab: Lab, panel: Panel, recs: dict[str, Record], today_iso: str) -> d
     """Each model's decision for tomorrow's open. Returns the ones made in this run or stored earlier today."""
     env = Env(index=lab.cfg.index_symbol, cash=lab.cfg.cash_symbol, names=lab.assets.names(),
               events=lab.events if (lab.cfg.has_sec or not lab.events.empty()) else None, fits=lab.fits)
+    try:
+        env.cache["accounts_dir"] = lab.accounts.for_panel(panel)
+    except Exception as e:
+        lab.say(f"company accounts could not be read: {e}", "warn")
     try:
         from .copytrade import live as copy_live
         env.copy = copy_live.load(lab)
@@ -500,6 +520,7 @@ def evening(lab: Lab, now: datetime | None = None, next_run: datetime | None = N
     panel = lab.live_panel(data_day)
     today_iso = d2s(int(panel.days[-1]))
     read_filings(lab, [panel.syms[j] for j in panel.members(panel.T - 1)], now)
+    read_accounts(lab, [panel.syms[j] for j in panel.members(panel.T - 1)])
     read_house(lab)
     recs = books(lab, panel)
     daily_line(lab, panel, recs, today_iso)
