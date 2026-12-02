@@ -702,6 +702,10 @@ async fn handle(sh: &Arc<Shared>, r: Request) -> R<()> {
             refresh_queue(sh).await;
             sh.push_state();
         }
+        Request::Lyrics(uri) => {
+            let l = lyrics(sh, &uri).await;
+            sh.send(Event::Lyrics(l));
+        }
         Request::SkipTo(uri) => {
             let n = sh.state.lock().unwrap().next.iter().position(|t| t.uri == uri);
             if let Some(n) = n {
@@ -896,6 +900,27 @@ fn session_track(t: &librespot_metadata::Track) -> Track {
         explicit: t.is_explicit,
         playable: true,
     }
+}
+
+/// Spotify's own lyrics (Musixmatch), over the session: synced line by line where Spotify has the timing.
+async fn lyrics(sh: &Shared, uri: &str) -> Lyrics {
+    use librespot_metadata::lyrics::{Lyrics as L, SyncType};
+    let mut out = Lyrics { track: uri.into(), ..Default::default() };
+    let Ok(id) = librespot_core::SpotifyId::from_base62(id_of(uri)) else { return out };
+    match L::get(&sh.session, &id).await {
+        Ok(l) => {
+            out.synced = l.lyrics.sync_type == SyncType::LineSynced;
+            out.lines = l.lyrics.lines.iter().map(|x| (x.start_time_ms.parse().unwrap_or(0), x.words.trim().to_string())).collect();
+            out.provider = l.lyrics.provider_display_name.clone();
+        }
+        // a song without lyrics is a 404
+        Err(e) if e.kind == librespot_core::error::ErrorKind::NotFound => {}
+        Err(e) => {
+            log::warn!("lyrics {uri}: {e}");
+            out.failed = true;
+        }
+    }
+    out
 }
 
 async fn page(sh: &Arc<Shared>, uri: &str) -> R<Page> {

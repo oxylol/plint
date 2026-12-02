@@ -10,7 +10,7 @@ installed as a backup. The list it is built and checked against: `.scratch/spec-
 (`apps/tv-home`). Checked there with his real account, muted: Home, Library, Liked Songs, Discover Weekly,
 Blends, album and artist pages, search, playing, the remote's play/pause key, playing on behind the home
 screen, Now Playing (pause, next, seek, shuffle, repeat, like), the queue, autoplay after an album, and
-Spotify Connect (paused, played and skipped from outside). Not checked: Connect from his phone (the same
+Spotify Connect (paused, played and skipped from outside), and synced lyrics (below). Not checked: Connect from his phone (the same
 calls, from his phone's app).
 
 ## How it is put together
@@ -18,6 +18,11 @@ calls, from his phone's app).
 - `src/ui/` the screens, drawn with egui's painter at a fixed 1280×720: a rail (Search, Home, Library),
   the screen, the playing song in a bar, Now Playing over everything. `feed.rs` is the one focus model
   every screen uses (a vertical list of blocks: header, buttons, shelves of covers, song rows).
+- `src/ui/lyrics.rs` the lyrics, full screen from Now Playing's Lyrics button (Filip's pick): Spotify's own
+  (Musixmatch, over librespot's session), the line being sung lit, Up/Down to look, OK to jump the song
+  there, Left/Right 10 s. They follow the sound as heard: librespot's position runs about half a second ahead
+  on the stick (the buffer), so `audio::sound_delay_ms` is taken off. Songs Spotify has no lyrics for say so;
+  lyrics without timing are shown whole.
 - `src/backend.rs` requests out, events back; `src/sample.rs` is the sample backend (data and a pretend
   player). `src/images.rs` fetches and shrinks covers on two threads.
 - `src/spotify.rs` the Spotify backend: the Web API (Filip's developer app) for library, albums,

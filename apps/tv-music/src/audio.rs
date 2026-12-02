@@ -5,9 +5,20 @@
 use librespot_playback::audio_backend::{Sink, SinkError, SinkResult};
 use librespot_playback::convert::Converter;
 use librespot_playback::decoder::AudioPacket;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Instant;
 
 const RATE: u32 = 44_100;
+
+/// Frames decoded but not yet heard (the stick's buffer).
+static QUEUED: AtomicUsize = AtomicUsize::new(0);
+
+/// How far the sound you hear is behind the position librespot reports, in ms: what waits in the buffer,
+/// and a little for Android's own. Lyrics follow what is heard, not what was decoded.
+pub fn sound_delay_ms() -> u32 {
+    let own = if cfg!(target_os = "android") { 30 } else { 0 };
+    (QUEUED.load(Ordering::Relaxed) as u64 * 1000 / RATE as u64) as u32 + own
+}
 
 /// Loudness bookkeeping shared by both outputs.
 struct Meter {
@@ -120,6 +131,7 @@ mod android {
                             let v = q.pop_front().unwrap_or(0.0);
                             *o = if silent { 0.0 } else { v };
                         }
+                        QUEUED.store(q.len() / 2, Ordering::Relaxed);
                         cv.notify_all();
                     },
                     |e| log::error!("audio output: {e}"),
@@ -144,6 +156,7 @@ mod android {
                 let _ = s.pause();
             }
             self.buf.0.lock().unwrap().clear();
+            QUEUED.store(0, Ordering::Relaxed);
             Ok(())
         }
 
@@ -158,6 +171,7 @@ mod android {
                 q = g;
             }
             q.extend(s.iter().map(|v| *v as f32));
+            QUEUED.store(q.len() / 2, Ordering::Relaxed);
             Ok(())
         }
     }

@@ -2,6 +2,7 @@
 //! bar at the bottom, Now Playing over everything. The remote moves one focus; OK acts; Back goes back.
 pub mod draw;
 pub mod feed;
+pub mod lyrics;
 
 use crate::backend::{Backend, Event, Request};
 use crate::images::{self, Images};
@@ -48,6 +49,7 @@ enum View {
     Page { uri: String, feed: Feed, loaded: bool },
     NowPlaying { row: usize, col: [usize; 3] },
     Queue(Feed),
+    Lyrics(lyrics::LyricsView),
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -153,6 +155,11 @@ pub struct App {
     pub leave: bool,
     /// Now Playing was opened from the bar: Back returns there.
     np_from_bar: bool,
+    /// Lyrics by song uri, asked for when a song starts.
+    lyrics: HashMap<String, Lyrics>,
+    dt: f32,
+    /// The lyrics are still sliding: draw again at once.
+    sliding: bool,
 }
 
 fn greeting() -> String {
@@ -202,6 +209,9 @@ impl App {
             script: None,
             leave: false,
             np_from_bar: false,
+            lyrics: HashMap::new(),
+            dt: 0.0,
+            sliding: false,
         }
     }
 
@@ -260,15 +270,31 @@ impl App {
                             self.liked.remove(&t.uri);
                         }
                     }
+                    let new_song = s.track.as_ref().map(|t| &t.uri) != self.player.track.as_ref().map(|t| &t.uri);
                     self.player = s;
+                    if new_song {
+                        self.ask_lyrics();
+                    }
                     for v in self.stack.iter_mut() {
                         if let View::Queue(f) = v {
                             f.set(queue_blocks(&self.player), true);
                         }
                     }
                 }
+                Event::Lyrics(l) => {
+                    self.lyrics.insert(l.track.clone(), l);
+                }
                 Event::Toast(s) => self.toast(s),
                 Event::SignIn(who) => self.signed_in = Some(who),
+            }
+        }
+    }
+
+    /// The playing song's lyrics, unless they are known (a failed lookup is asked again).
+    fn ask_lyrics(&self) {
+        if let Some(t) = &self.player.track {
+            if self.lyrics.get(&t.uri).is_none_or(|l| l.failed) {
+                self.send(Request::Lyrics(t.uri.clone()));
             }
         }
     }
@@ -287,7 +313,7 @@ impl App {
 
     // ── what is on screen ────────────────────────────────────
     fn has_bar(&self) -> bool {
-        self.player.track.is_some() && !matches!(self.stack.last(), Some(View::NowPlaying { .. }))
+        self.player.track.is_some() && !matches!(self.stack.last(), Some(View::NowPlaying { .. }) | Some(View::Lyrics(_)))
     }
 
     fn content_rect(&self) -> Rect {
@@ -304,7 +330,7 @@ impl App {
     fn front_feed(&mut self) -> Option<&mut Feed> {
         match self.stack.last_mut() {
             Some(View::Page { feed, .. }) | Some(View::Queue(feed)) => Some(feed),
-            Some(View::NowPlaying { .. }) => None,
+            Some(View::NowPlaying { .. }) | Some(View::Lyrics(_)) => None,
             None => match self.tab {
                 Tab::Home => Some(&mut self.home),
                 Tab::Library => Some(&mut self.lib),
@@ -371,6 +397,9 @@ impl App {
     fn content_nav(&mut self, nav: Nav) {
         if let Some(View::NowPlaying { .. }) = self.stack.last() {
             return self.np_nav(nav);
+        }
+        if let Some(View::Lyrics(_)) = self.stack.last() {
+            return self.lyrics_nav(nav);
         }
         if self.stack.is_empty() && self.tab == Tab::Search && !self.search.in_results {
             return self.kb_nav(nav);
@@ -504,7 +533,7 @@ impl App {
     // Now Playing: row 0 the progress bar, row 1 the controls, row 2 like and queue.
     fn np_nav(&mut self, nav: Nav) {
         let Some(View::NowPlaying { row, col }) = self.stack.last_mut() else { return };
-        let widths = [1usize, 5, 2];
+        let widths = [1usize, 5, 3];
         let (r, c) = (*row, col[*row]);
         match nav {
             Nav::Up => *row = r.saturating_sub(1),
@@ -541,9 +570,26 @@ impl App {
                     f.skip_mode = true;
                     self.stack.push(View::Queue(f));
                 }
+                (2, 2) => {
+                    self.ask_lyrics();
+                    self.stack.push(View::Lyrics(lyrics::LyricsView::new()));
+                }
                 _ => {}
             },
             _ => {}
+        }
+    }
+
+    fn lyrics_nav(&mut self, nav: Nav) {
+        let pos = lyrics::heard(&self.player);
+        let l = self.player.track.as_ref().and_then(|t| self.lyrics.get(&t.uri));
+        let Some(View::Lyrics(v)) = self.stack.last_mut() else { return };
+        match v.nav(&nav, l, pos) {
+            lyrics::Out::Seek(ms) => self.seek(ms),
+            lyrics::Out::Close => {
+                self.stack.pop();
+            }
+            lyrics::Out::Nothing => {}
         }
     }
 
@@ -648,6 +694,7 @@ impl App {
             Some(View::Page { uri, .. }) => format!("page {uri}"),
             Some(View::NowPlaying { .. }) => "nowplaying".into(),
             Some(View::Queue(_)) => "queue".into(),
+            Some(View::Lyrics(_)) => "lyrics".into(),
             None => format!("{:?}", self.tab).to_lowercase(),
         };
         let focus = if let Some(m) = &self.menu {
@@ -658,6 +705,17 @@ impl App {
                 Zone::Bar => "bar".into(),
                 Zone::Content => match self.stack.last() {
                     Some(View::NowPlaying { row, col }) => format!("np row {row} col {}", col[*row]),
+                    Some(View::Lyrics(v)) => {
+                        let pos = lyrics::heard(&self.player);
+                        match self.player.track.as_ref().and_then(|t| self.lyrics.get(&t.uri)) {
+                            None => "loading".into(),
+                            Some(l) if l.lines.is_empty() => "no lyrics".into(),
+                            Some(l) => match v.focus(l, pos) {
+                                Some(i) => format!("{} {} '{}'", if v.cursor.is_some() { "cursor" } else { "line" }, i + 1, l.lines[i].1),
+                                None => if l.synced { "before the first line".into() } else { "unsynced".into() },
+                            },
+                        }
+                    }
                     Some(View::Page { feed, .. }) | Some(View::Queue(feed)) => feed.describe(),
                     None => match self.tab {
                         Tab::Home => self.home.describe(),
@@ -683,12 +741,17 @@ impl App {
             self.draw_np(p, row, col[row]);
             return self.draw_overlays(p);
         }
+        if let Some(View::Lyrics(v)) = self.stack.last_mut() {
+            let l = self.player.track.as_ref().and_then(|t| self.lyrics.get(&t.uri));
+            self.sliding = v.draw(p, &mut self.images, &self.player, l, self.dt);
+            return self.draw_overlays(p);
+        }
         let content = self.content_rect();
         let active = self.zone == Zone::Content && self.menu.is_none();
         let player = self.player.clone();
         match self.stack.last() {
             Some(View::Page { feed, .. }) | Some(View::Queue(feed)) => feed.draw(p, &mut self.images, content, active, &player),
-            Some(View::NowPlaying { .. }) => {}
+            Some(View::NowPlaying { .. }) | Some(View::Lyrics(_)) => {}
             None => match self.tab {
                 Tab::Home => self.home.draw(p, &mut self.images, content, active, &player),
                 Tab::Library => {
@@ -728,7 +791,7 @@ impl App {
         }
         if let Some((s, at)) = &self.toast {
             if at.elapsed() < Duration::from_millis(2500) {
-                let np = matches!(self.stack.last(), Some(View::NowPlaying { .. }));
+                let np = matches!(self.stack.last(), Some(View::NowPlaying { .. }) | Some(View::Lyrics(_)));
                 let y = if np { 50.0 } else if self.has_bar() { H - 120.0 } else { H - 60.0 };
                 let tw = p.layout_no_wrap(s.clone(), font(17.0), BLACK).size().x;
                 let r = Rect::from_center_size(pos2(W / 2.0, y), vec2(tw + 48.0, 44.0));
@@ -906,12 +969,24 @@ impl App {
             icon(p, Icon::HeartFilled, pos2(es[0], ey), 24.0, GREEN);
         }
         round_button(p, pos2(es[1], ey), 24.0, Icon::Queue, f(2, 1), false, false);
+        // lyrics: a word on a pill, dim when the song is known to have none
+        let lyr = self.lyrics.get(&t.uri);
+        let none = lyr.is_some_and(|l| l.lines.is_empty() && !l.failed);
+        let pill = Rect::from_center_size(pos2(x + 216.0, ey), vec2(92.0, 40.0));
+        if f(2, 2) {
+            p.rect_filled(pill, CornerRadius::same(20), TEXT);
+        } else {
+            p.rect_stroke(pill, CornerRadius::same(20), Stroke::new(1.5, if none { DIM } else { SUB }), StrokeKind::Inside);
+        }
+        p.text(pill.center(), Align2::CENTER_CENTER, "Lyrics", bold(16.0), if f(2, 2) { BLACK } else if none { DIM } else { TEXT });
         let label = match (row, col) {
             (2, 0) => if self.player.liked { "Remove from Liked Songs" } else { "Save to Liked Songs" },
             (2, 1) => "Queue",
+            (2, 2) if none => "No lyrics for this song",
+            (2, 2) if lyr.is_some_and(|l| !l.synced && !l.lines.is_empty()) => "Lyrics (not synced)",
             _ => "",
         };
-        text(p, pos2(es[1] + 44.0, ey), Align2::LEFT_CENTER, label, font(16.0), SUB, 300.0);
+        text(p, pos2(pill.right() + 20.0, ey), Align2::LEFT_CENTER, label, font(16.0), SUB, 300.0);
     }
 
     /// Script steps for the desktop tests.
@@ -1022,6 +1097,7 @@ impl App {
         self.search_tick();
         let dt = self.last_frame.elapsed().as_secs_f32().min(0.1);
         self.last_frame = Instant::now();
+        self.dt = dt;
         let content = self.content_rect();
         let lib_rect = Rect::from_min_max(pos2(content.left(), 84.0), content.max);
         let rr = Rect::from_min_max(pos2(self.results_rect().left(), 20.0), self.results_rect().max);
@@ -1039,8 +1115,17 @@ impl App {
         }
         let painter = ui.painter().clone();
         self.draw(&painter);
-        if moving || self.script.is_some() || self.images.pending() > 0 {
+        // lyrics: draw again when the next line starts
+        let next_line = match (self.stack.last(), &self.player.track) {
+            (Some(View::Lyrics(_)), Some(t)) if self.player.playing => {
+                self.lyrics.get(&t.uri).and_then(|l| lyrics::LyricsView::next_change(l, lyrics::heard(&self.player)))
+            }
+            _ => None,
+        };
+        if moving || self.sliding || self.script.is_some() || self.images.pending() > 0 {
             ctx.request_repaint();
+        } else if let Some(ms) = next_line {
+            ctx.request_repaint_after(Duration::from_millis(ms.clamp(16, 500) as u64));
         } else if self.player.playing || self.toast.is_some() || self.search.typed_at.is_some() {
             ctx.request_repaint_after(Duration::from_millis(if self.search.typed_at.is_some() { 100 } else { 500 }));
         }

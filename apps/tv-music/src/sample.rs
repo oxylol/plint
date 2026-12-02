@@ -37,6 +37,26 @@ const ARTISTS: &[(&str, &str)] = &[
     ("Kent", "kent"), ("Veronica Maggio", "maggio"), ("First Aid Kit", "fak"),
 ];
 
+/// Made-up lyrics: a line every four and a half seconds; every fifth song has none, every seventh no timing.
+fn lyrics(uri: &str) -> Lyrics {
+    let h = hash(uri);
+    if h % 5 == 0 {
+        return Lyrics { track: uri.into(), ..Default::default() };
+    }
+    let lines = (0..44)
+        .map(|i| {
+            let w = |k: usize| WORDS[(h as usize / 7 + i * 3 + k) % WORDS.len()];
+            let words = match i % 11 {
+                5 => "♪".to_string(),
+                9 => format!("{} {} and the {} of {}, a line long enough to need a second row on the screen", w(0), w(1), w(2), w(3)),
+                _ => format!("{} {} {}", w(0), w(1).to_lowercase(), w(2).to_lowercase()),
+            };
+            (6_000 + i as u32 * 4_500, words)
+        })
+        .collect();
+    Lyrics { track: uri.into(), synced: h % 7 != 1, lines, provider: "Musixmatch".into(), failed: false }
+}
+
 fn hash(s: &str) -> u64 {
     s.bytes().fold(1469598103934665603u64, |h, b| (h ^ b as u64).wrapping_mul(1099511628211))
 }
@@ -385,6 +405,7 @@ pub fn start(wake: Wake) -> Backend {
                             changed = true;
                             send(Event::Toast("Plays next".into()));
                         }
+                        Request::Lyrics(uri) => send(Event::Lyrics(lyrics(&uri))),
                         _ => {}
                     }
                 }

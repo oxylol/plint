@@ -134,6 +134,31 @@ impl PlayerState {
     }
 }
 
+/// A song's lyrics: each line with the time it starts (synced), or the lines alone.
+#[derive(Clone, Debug, Default)]
+pub struct Lyrics {
+    pub track: String,
+    pub synced: bool,
+    /// (start ms, words). Empty: the song has no lyrics.
+    pub lines: Vec<(u32, String)>,
+    /// "Musixmatch"
+    pub provider: String,
+    /// The lookup failed (network); ask again next time rather than remember "none".
+    pub failed: bool,
+}
+
+impl Lyrics {
+    /// The line being sung at `ms` (a tenth of a second early, as the picture reaches the TV late).
+    pub fn current(&self, ms: u32) -> Option<usize> {
+        if !self.synced {
+            return None;
+        }
+        let at = ms + 100;
+        let n = self.lines.partition_point(|l| l.0 <= at);
+        n.checked_sub(1)
+    }
+}
+
 pub fn fmt_ms(ms: u32) -> String {
     let s = ms / 1000;
     if s >= 3600 { format!("{}:{:02}:{:02}", s / 3600, s / 60 % 60, s % 60) } else { format!("{}:{:02}", s / 60, s % 60) }

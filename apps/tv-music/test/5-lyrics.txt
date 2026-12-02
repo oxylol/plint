@@ -1,0 +1,36 @@
+# Lyrics: the button in Now Playing, the line being sung following the song, looking around, jumping
+wait 800
+down
+ok
+wait 400
+down
+expect track #1
+ok
+wait 300
+back
+down 5
+expect bar
+ok
+down
+right 2
+expect np row 2 col 2
+shot np-lyrics-button.png
+ok
+wait 600
+expect lyrics |
+wait 5000
+expect lyrics | line 1
+shot lyrics.png
+down 3
+expect cursor 4
+shot lyrics-cursor.png
+ok
+wait 400
+expect lyrics | line 4
+right
+wait 400
+expect lyrics | line 6
+wait 4500
+expect lyrics | line 7
+back
+expect nowplaying | np row 2 col 2

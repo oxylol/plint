@@ -27,6 +27,8 @@ pub enum Request {
     PlayNext(Track),
     /// Jump to a song further down the queue.
     SkipTo(String),
+    /// A song's lyrics (uri).
+    Lyrics(String),
 }
 
 #[derive(Clone, Debug)]
@@ -36,6 +38,7 @@ pub enum Event {
     Page(Page),
     Search(SearchResults),
     Player(PlayerState),
+    Lyrics(Lyrics),
     /// Something to show for a few seconds ("Added to queue", or an error).
     Toast(String),
     /// Not signed in (or signed in: None).
