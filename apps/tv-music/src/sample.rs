@@ -393,6 +393,7 @@ pub fn start(wake: Wake) -> Backend {
                     changed = true;
                 }
                 if changed {
+                    crate::android::now_playing(&p.s);
                     send(Event::Player(p.s.clone()));
                 }
             }

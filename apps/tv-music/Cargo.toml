@@ -48,3 +48,6 @@ panic = "abort"
 
 [workspace]
 members = ["tools/login"]
+
+[patch.crates-io]
+librespot-core = { path = "vendor/librespot-core" }

@@ -31,13 +31,14 @@ import java.util.List;
 import java.util.TreeMap;
 
 /**
- * The stick's home screen: YouTube, Stremio, and under MORE whatever else is on it, with Settings.
+ * The stick's home screen: YouTube, Stremio, Plint's Spotify (apps/tv-music), and under MORE whatever else is
+ * on it, with Settings.
  * Plint Terminal look (theme/plint.css): one dark ground, one light, chamfered blocks, inverse video
  * for the block in focus. Real text views, so `plint tv screen` can read it.
  */
 public class Home extends Activity {
     static final int BG = 0xff0f0e11, INK = 0xffe4f8ea, FAINT = 0x47e4f8ea, GLOW = 0x61e4f8ea;
-    static final String[][] TILES = {{"YOUTUBE", "com.google.android.youtube.tv"}, {"STREMIO", "com.stremio.one"}};
+    static final String[][] TILES = {{"YOUTUBE", "com.google.android.youtube.tv"}, {"STREMIO", "com.stremio.one"}, {"SPOTIFY", "se.plint.music"}};
     // the mark: a plinth and two stones, each cut top-left and bottom-right (x0, y0, x1, y1, cut in a 128x88 box)
     static final int[][] STONES = {{6, 54, 122, 82, 8}, {20, 30, 98, 48, 6}, {44, 8, 106, 24, 5}};
 
@@ -59,7 +60,7 @@ public class Home extends Activity {
             Intent go = launch(t[1]);
             TextView tile = block(t[0], 30, 9, go == null ? null : () -> startActivity(go));
             tile.setGravity(Gravity.CENTER);
-            tiles.addView(tile, margins(px(300), px(190), px(14), 0));
+            tiles.addView(tile, margins(px(260), px(190), px(14), 0));   // three across 960 dp, clear of overscan
             if (first == null && go != null) first = tile;
             lit.add(tile);
         }
@@ -106,7 +107,7 @@ public class Home extends Activity {
         }
     }
 
-    /** The Home button while this is already in front: back to the two tiles. */
+    /** The Home button while this is already in front: back to the tiles. */
     @Override protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         showFront(first);
@@ -132,7 +133,7 @@ public class Home extends Activity {
                 String pkg = r.activityInfo.packageName;
                 boolean builtIn = (r.activityInfo.applicationInfo.flags & ApplicationInfo.FLAG_SYSTEM) != 0;
                 if (cat.equals(Intent.CATEGORY_LAUNCHER) && builtIn) continue;   // the system's odds and ends
-                if (pkg.equals(getPackageName()) || pkg.equals(TILES[0][1]) || pkg.equals(TILES[1][1])) continue;
+                if (pkg.equals(getPackageName()) || isTile(pkg)) continue;
                 Intent go = launch(pkg);
                 if (go != null) apps.put(r.loadLabel(pm).toString().toUpperCase(), go);
             }
@@ -142,6 +143,11 @@ public class Home extends Activity {
         front.setVisibility(View.GONE);
         list.setVisibility(View.VISIBLE);
         top.requestFocus();
+    }
+
+    static boolean isTile(String pkg) {
+        for (String[] t : TILES) if (t[1].equals(pkg)) return true;
+        return false;
     }
 
     View row(String name, Intent go) {

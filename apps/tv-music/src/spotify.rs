@@ -375,6 +375,8 @@ impl Shared {
 
     fn push_state(&self) {
         let s = self.state.lock().unwrap().clone();
+        // Android's media session from here, not the screen: the screen sleeps while the app is in the background
+        crate::android::now_playing(&s);
         self.send(Event::Player(s));
     }
 
@@ -433,7 +435,10 @@ async fn run(wake: Wake, paths: Paths, silent: bool, rx_req: mpsc::Receiver<Requ
         while rx_req.recv().is_ok() {}
         return;
     };
-    let session = Session::new(SessionConfig { device_id: DEVICE_ID.into(), autoplay: Some(true), ..Default::default() }, cache);
+    // the client the sign-in was made with (tools/login); on the stick librespot passes as Linux for the
+    // same reason (vendor/librespot-core/PLINT.md)
+    let config = SessionConfig { client_id: "65b708073fc0480ea92a077233ca87bd".into(), device_id: DEVICE_ID.into(), autoplay: Some(true), ..Default::default() };
+    let session = Session::new(config, cache);
     let mixer: Arc<dyn Mixer> = match SoftMixer::open(MixerConfig::default()) {
         Ok(m) => Arc::new(m),
         Err(e) => {
@@ -557,7 +562,8 @@ async fn after_track_change(sh: &Arc<Shared>) {
         Some(t) => t.uri.clone(),
         None => return,
     };
-    if let Ok(v) = sh.api.get(&format!("/me/tracks/contains?ids={}", id_of(&uri))).await {
+    // the per-kind checks (/me/tracks/contains...) are closed to new apps (403); /me/library is the open one
+    if let Ok(v) = sh.api.get(&format!("/me/library/contains?uris={}", enc(&uri))).await {
         sh.state.lock().unwrap().liked = v[0].as_bool().unwrap_or(false);
     }
     if let Some(t) = tracks_by_uri(sh, std::slice::from_ref(&uri)).await.into_iter().next() {
@@ -669,12 +675,9 @@ async fn handle(sh: &Arc<Shared>, r: Request) -> R<()> {
         }
         Request::Save(uri, on) => {
             let m = if on { reqwest::Method::PUT } else { reqwest::Method::DELETE };
-            let path = if uri.starts_with("spotify:track:") {
-                format!("/me/tracks?ids={}", id_of(&uri))
-            } else if uri.starts_with("spotify:album:") {
-                format!("/me/albums?ids={}", id_of(&uri))
-            } else if uri.starts_with("spotify:playlist:") {
-                format!("/playlists/{}/followers", id_of(&uri))
+            // songs and albums (following a playlist needs a playlist-modify sign-in, so pages offer no button)
+            let path = if uri.starts_with("spotify:track:") || uri.starts_with("spotify:album:") {
+                format!("/me/library?uris={}", enc(&uri))
             } else {
                 return Ok(());
             };
@@ -950,7 +953,7 @@ async fn page(sh: &Arc<Shared>, uri: &str) -> R<Page> {
         return Ok(Page { uri: uri.into(), kind: Kind::Playlist, title: l.name, subtitle: format!("{owner} • {}", songs(tracks.len())), image: l.image, tracks, ..Default::default() });
     }
     if uri.starts_with("spotify:album:") {
-        let (p1, p2) = (format!("/albums/{id}"), format!("/me/albums/contains?ids={id}"));
+        let (p1, p2) = (format!("/albums/{id}"), format!("/me/library/contains?uris=spotify:album:{id}"));
         let (v, saved) = tokio::join!(sh.api.get(&p1), sh.api.get(&p2));
         let v = v?;
         let mut raw = v["tracks"]["items"].as_array().cloned().unwrap_or_default();

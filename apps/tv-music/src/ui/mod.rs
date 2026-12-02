@@ -261,7 +261,6 @@ impl App {
                         }
                     }
                     self.player = s;
-                    crate::android::now_playing(&self.player);
                     for v in self.stack.iter_mut() {
                         if let View::Queue(f) = v {
                             f.set(queue_blocks(&self.player), true);
@@ -989,6 +988,9 @@ impl App {
                     };
                     if let Some(n) = nav {
                         self.handle(n);
+                        // on the stick the log says where the focus went, so it can be driven without screenshots
+                        #[cfg(target_os = "android")]
+                        log::info!("focus: {}", self.describe());
                     }
                 }
                 egui::Event::Text(t) if typing => {
