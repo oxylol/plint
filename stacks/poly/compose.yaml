@@ -61,7 +61,7 @@ services:
       # Setups that do not run (any setup's name, comma-separated; "none" = everything runs). Their books stay on
       # the page and what they still hold is priced and resolves; they just buy nothing new. Off since 2026-11-24,
       # on Filip's word after three weeks of the ledger: these lose for sure (apps/polybot/README.md has the figures).
-      POLY_OFF: ${POLY_OFF:-underdog,afternoon,collector,consensus,week4,month,month4,credible,smart}
+      POLY_OFF: ${POLY_OFF:-underdog,afternoon,collector,consensus,week4,month,month4,credible,smart,edge,antimonth}
       # Credibility rules for the pack setups
       CR_POOL: ${CR_POOL:-200}
       CR_PACK_SIZE: ${CR_PACK_SIZE:-12}
@@ -141,8 +141,9 @@ services:
       - ../../data/polybot:/data
     read_only: true
     tmpfs: [/tmp]
-    # 256m was being hit constantly (≈190 MB in swap with 13 setups sharing one leader feed); 512m leaves room
-    mem_limit: 512m
+    # 256m was being hit constantly (≈190 MB in swap with 13 setups sharing one leader feed); 512m sat ~350 MB in
+    # swap once the 48 h trader-fill window had filled (a plateau near 860 MiB), so 1g
+    mem_limit: 1g
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
       interval: 60s

@@ -14,14 +14,14 @@ priced and closes when its market resolves. To put one back, take its name out o
 | | setups | why |
 |---|---|---|
 | on | day, day4, day4pre, day4x, day4model | the only family with a positive result (+9% a signal, range −9 to +27): not proven |
-| on | edge, learned, weather5, weather10, forecast | around zero, still being measured |
+| on | learned, weather5, weather10, forecast | around zero, still being measured |
 | on | all, all4 | never traded |
-| on | antimonth | new: the other side of month4's signals, at real prices |
 | off | underdog | −18% a trade on 268 |
 | off | afternoon | −20% on 316: filling $5 costs about 13¢ above the middle price, so the other side loses too |
 | off | collector | −43% on 11: the certain winners are not for sale |
 | off | consensus, week4, month, month4 | the week and month boards: −6% to −34% a signal |
 | off | credible, smart | books at −46% and −40% |
+| off (2026-12-02) | edge, antimonth | −10% and −9% a signal an hour after the buy (the price falls back), −6% and −11% at resolution |
 
 ## Strategy 1 · Consensus
 
@@ -357,7 +357,7 @@ Consensus:
 | `POLY_AUTO_REDEEM` | `1` | claim winnings (needs the Relayer key) |
 | `POLY_POLL_SECONDS` | `300` | how often to look |
 | `POLY_VARIANTS` | the built-in set above | extra setups to compare |
-| `POLY_OFF` | *(nothing)*; the stack sets the nine above | setups that do not run, by name, comma-separated (`none` = all run); a name that is no setup shows as an error on the page |
+| `POLY_OFF` | *(nothing)*; the stack sets the eleven above | setups that do not run, by name, comma-separated (`none` = all run); a name that is no setup shows as an error on the page |
 | `CR_POOL` / `CR_PACK_SIZE` / `CR_REFRESH_HOURS` | `80` / `12` / `6` | credible pack: how many to measure, keep, how often |
 | `CR_MIN_FILLS_7D` / `CR_MAX_IDLE_HOURS` | `10` / `72` | active right now |
 | `CR_MIN_CLOSED` / `CR_MIN_AGE_DAYS` | `30` / `30` | a real history |
