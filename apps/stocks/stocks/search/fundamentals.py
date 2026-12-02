@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import io
 import json
+import re
 import zipfile
 from pathlib import Path
 
@@ -64,25 +65,48 @@ def tags_for(variables: list[str]) -> set[str]:
     return out
 
 
+_NS = re.compile(r'"(?!units")([a-z][\w-]*)":\{"[A-Z]')     # a namespace key; a tag's "units" is not one
+_DECODE = json.JSONDecoder()
+
+
+def _tags_in(text: str, tags: list[str]):
+    """(tag, its JSON object) for each wanted tag in one company's facts file, decoding only those objects: a whole
+    file can be hundreds of megabytes once parsed. A tag is "ns:Name" for namespaces other than us-gaap."""
+    starts = [(m.start(), m.group(1)) for m in _NS.finditer(text)]
+    for full in tags:
+        ns, tag = full.split(":", 1) if ":" in full else ("us-gaap", full)
+        needle = f'"{tag}":{{'
+        at = text.find(needle)
+        while at >= 0:
+            owner = max((s for s in starts if s[0] < at), default=(0, ""))[1]
+            if owner == ns:
+                yield full, _DECODE.raw_decode(text, at + len(needle) - 1)[0]
+                break
+            at = text.find(needle, at + 1)
+
+
 def read_facts(zip_path: Path = SEC / "companyfacts.zip", links_path: Path = SEC / "links.json", say=print,
                tags: set[str] | None = None) -> pd.DataFrame:
     """The facts of the companies the panel can trade, for the tags above (or only `tags`): one row per fact."""
     links = json.loads(links_path.read_text())
     want_cik = {int(c) for c in links}
     tags = tags or {t for d in (FLOWS, STOCKS) for v in d.values() for t in v}
-    rows = []
+    # one company at a time into compact columns (a list of Python tuples for every fact would not fit the live
+    # container's memory)
+    tag_list = sorted(tags)
+    tag_code = {t: i for i, t in enumerate(tag_list)}
+    cols = {k: [] for k in ("cik", "tag", "start", "end", "val", "filed", "form", "fp")}
+    codes = {"form": {}, "fp": {}}                 # a few distinct labels, kept as numbers until the end
+    n = 0
     with zipfile.ZipFile(zip_path) as z:
         names = {int(n[3:13]): n for n in z.namelist() if n.startswith("CIK") and n[3:13].isdigit()}
         found = sorted(want_cik & set(names))
         say(f"companyfacts: {len(found)} of {len(want_cik)} linked companies have facts")
         for i, cik in enumerate(found, 1):
-            doc = json.loads(z.read(names[cik]))
-            facts = doc.get("facts", {})
-            for ns, block in facts.items():
-                for tag, body in block.items():
-                    full = tag if ns == "us-gaap" else f"{ns}:{tag}"
-                    if full not in tags:
-                        continue
+            text = z.read(names[cik]).decode("utf-8", "replace")
+            part = {k: [] for k in cols}
+            for full, body in _tags_in(text, tag_list):
+                if True:
                     for unit, items in body.get("units", {}).items():
                         if unit not in ("USD", "shares"):
                             continue
@@ -90,13 +114,35 @@ def read_facts(zip_path: Path = SEC / "companyfacts.zip", links_path: Path = SEC
                             v = it.get("val")
                             if v is None:
                                 continue
-                            rows.append((cik, full, _day(it.get("start")), _day(it.get("end")), float(v),
-                                         _day(it.get("filed")), it.get("form", ""), it.get("fp") or ""))
+                            part["tag"].append(tag_code[full])
+                            part["start"].append(_day(it.get("start")))
+                            part["end"].append(_day(it.get("end")))
+                            part["val"].append(float(v))
+                            part["filed"].append(_day(it.get("filed")))
+                            part["form"].append(it.get("form", ""))
+                            part["fp"].append(it.get("fp") or "")
+            del text
+            k = len(part["tag"])
+            if k:
+                cols["cik"].append(np.full(k, cik, dtype=np.int64))
+                cols["tag"].append(np.array(part["tag"], dtype=np.int16))
+                for c in ("start", "end", "filed"):
+                    cols[c].append(np.array(part[c], dtype=np.int32))
+                cols["val"].append(np.array(part["val"], dtype=np.float64))
+                cols["form"].append(np.array([codes["form"].setdefault(x, len(codes["form"])) for x in part["form"]], dtype=np.int16))
+                cols["fp"].append(np.array([codes["fp"].setdefault(x, len(codes["fp"])) for x in part["fp"]], dtype=np.int16))
+                n += k
             if i % 250 == 0:
-                say(f"companyfacts: {i} of {len(found)} read, {len(rows)} facts")
-    df = pd.DataFrame(rows, columns=["cik", "tag", "start", "end", "val", "filed", "form", "fp"])
-    df["cik"] = df["cik"].astype("int64")
-    return df
+                say(f"companyfacts: {i} of {len(found)} read, {n} facts")
+    if not n:
+        return pd.DataFrame(columns=["cik", "tag", "start", "end", "val", "filed", "form", "fp"])
+    out = {"cik": np.concatenate(cols.pop("cik")),
+           "tag": pd.Categorical.from_codes(np.concatenate(cols.pop("tag")), categories=tag_list)}
+    for c in ("start", "end", "val", "filed"):
+        out[c] = np.concatenate(cols.pop(c))
+    for c in ("form", "fp"):
+        out[c] = pd.Categorical.from_codes(np.concatenate(cols.pop(c)), categories=list(codes[c]))
+    return pd.DataFrame(out, copy=False)        # labels stay categorical: millions of strings would not fit
 
 
 def _ord(d: np.ndarray) -> np.ndarray:
@@ -110,6 +156,7 @@ def _pick(df: pd.DataFrame, tags: list[str]) -> pd.DataFrame:
     f = df[df["tag"].isin(tags)].copy()
     if f.empty:
         return f
+    f["tag"] = f["tag"].astype(str)                 # one variable's facts: few enough for plain strings
     f["prio"] = f["tag"].map({t: i for i, t in enumerate(tags)})
     # the first filing of a period wins whatever tag it used (a later filing may relabel it); the tag order
     # only breaks a tie within one filing day
@@ -184,7 +231,7 @@ def quarter_flow(df: pd.DataFrame, tags: list[str]) -> pd.DataFrame:
 def stock_values(df: pd.DataFrame, tags: list[str]) -> pd.DataFrame:
     if tags == STOCKS["shares"]:
         # a company with several share classes reports each on the cover page: one filing's are added up
-        f = df[df["tag"].isin(tags)].drop_duplicates(["cik", "tag", "end", "filed", "val"])
+        f = df[df["tag"].isin(tags)].assign(tag=lambda x: x["tag"].astype(str)).drop_duplicates(["cik", "tag", "end", "filed", "val"])
         avg = f["tag"] == "WeightedAverageNumberOfSharesOutstandingBasic"
         if avg.any():
             # the quarter's average share count, where a company reports no count at a date (several classes

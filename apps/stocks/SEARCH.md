@@ -25,7 +25,7 @@ Built as a Python module (`stocks_scorer`, PyO3) the search calls; the live lab 
 
 ## What was tried (`stocks/search/`)
 
-- **52 signals**, each a published effect in its plain form (`signals.py` names the paper): 28 from prices,
+- **50 signals**, each a published effect in its plain form (`signals.py` names the paper): 28 from prices,
   volume and the lab's events (momentum in six forms, reversal in five, low risk in seven, size and trading,
   results-day drift, results soon, insider buying) and 22 from company accounts (value in six forms,
   profitability in five, investment, issuance, accruals, Piotroski, safety, growth, the earnings surprise),

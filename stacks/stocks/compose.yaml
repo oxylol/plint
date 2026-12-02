@@ -52,8 +52,10 @@ services:
     read_only: true
     tmpfs: [/tmp]
     # the page and the clock are small; the room is for the evening run and, once a week, a refit
-    # (about 1.5 GB at its peak). Three cores at most, so a long fit leaves the box usable.
-    mem_limit: 2500m
+    # (about 1.5 GB at its peak). Three cores at most, so a long fit leaves the box usable. 3 GB since
+    # 2026-12-02: the evening run also reads the SEC's company accounts for the found models (2.27 GB peak
+    # before that reader was made lighter).
+    mem_limit: 3000m
     cpus: 3.0
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
