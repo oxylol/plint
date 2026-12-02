@@ -25,7 +25,7 @@ use std::time::{Duration, Instant, SystemTime};
 
 /// The same id every start, so Spotify sees one device, not a new one each time.
 const DEVICE_ID: &str = "8c1f4e2a9b7d3c6e5f0a1b2c3d4e5f6a7b8c9d0e";
-const DEVICE_NAME: &str = "Bedroom TV";
+const DEVICE_NAME: &str = "Plint Spotify";
 const API: &str = "https://api.spotify.com/v1";
 const PATHFINDER: &str = "https://api-partner.spotify.com/pathfinder/v2/query";
 const MADE_FOR_YOU: &str = "spotify:section:0JQ5DAUnp4wcj0bCb3wh3S";

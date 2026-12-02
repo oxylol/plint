@@ -21,7 +21,7 @@ calls, from his phone's app).
 - `src/backend.rs` requests out, events back; `src/sample.rs` is the sample backend (data and a pretend
   player). `src/images.rs` fetches and shrinks covers on two threads.
 - `src/spotify.rs` the Spotify backend: the Web API (Filip's developer app) for library, albums,
-  artists, search, saving and the queue; librespot's session for playback (Connect device "Bedroom TV"),
+  artists, search, saving and the queue; librespot's session for playback (Connect device "Plint Spotify", his name for it),
   Spotify's own playlists, the library's folders, and Home's Made for you / top mixes (the private Home
   query, from Spotifast, MIT). `src/audio.rs` the sound: AAudio on the stick, a silent meter elsewhere.
 - `android/` the manifest and a little Java: `Main` (the NativeActivity), `PlaybackService` (a
