@@ -887,7 +887,9 @@ impl App {
             Repeat::Track => Icon::RepeatOne,
             _ => Icon::Repeat,
         };
-        let xs = [x + 20.0, x + 110.0, x + 210.0, x + 310.0, x + 400.0];
+        // centred under the progress bar; like and queue stay on the left, under the title
+        let mid = x + w / 2.0;
+        let xs = [mid - 196.0, mid - 100.0, mid, mid + 100.0, mid + 196.0];
         round_button(p, pos2(xs[0], cy), 26.0, Icon::Shuffle, f(1, 0), false, self.player.shuffle);
         round_button(p, pos2(xs[1], cy), 28.0, Icon::Prev, f(1, 1), false, false);
         p.circle_filled(pos2(xs[2], cy), 38.0, TEXT);
@@ -898,17 +900,18 @@ impl App {
         round_button(p, pos2(xs[3], cy), 28.0, Icon::Next, f(1, 3), false, false);
         round_button(p, pos2(xs[4], cy), 26.0, rep, f(1, 4), false, self.player.repeat != Repeat::Off);
         let ey = 650.0;
-        round_button(p, pos2(xs[0], ey), 24.0, if self.player.liked { Icon::HeartFilled } else { Icon::Heart }, f(2, 0), false, self.player.liked);
+        let es = [x + 20.0, x + 110.0];
+        round_button(p, pos2(es[0], ey), 24.0, if self.player.liked { Icon::HeartFilled } else { Icon::Heart }, f(2, 0), false, self.player.liked);
         if self.player.liked && !f(2, 0) {
-            icon(p, Icon::HeartFilled, pos2(xs[0], ey), 24.0, GREEN);
+            icon(p, Icon::HeartFilled, pos2(es[0], ey), 24.0, GREEN);
         }
-        round_button(p, pos2(xs[1], ey), 24.0, Icon::Queue, f(2, 1), false, false);
+        round_button(p, pos2(es[1], ey), 24.0, Icon::Queue, f(2, 1), false, false);
         let label = match (row, col) {
             (2, 0) => if self.player.liked { "Remove from Liked Songs" } else { "Save to Liked Songs" },
             (2, 1) => "Queue",
             _ => "",
         };
-        text(p, pos2(xs[1] + 44.0, ey), Align2::LEFT_CENTER, label, font(16.0), SUB, 300.0);
+        text(p, pos2(es[1] + 44.0, ey), Align2::LEFT_CENTER, label, font(16.0), SUB, 300.0);
     }
 
     /// Script steps for the desktop tests.
