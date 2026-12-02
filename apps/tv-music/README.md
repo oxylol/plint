@@ -48,7 +48,7 @@ apps/tv-music/build.sh [--install]   # the app for the stick → data/tv-music/p
 Rust and the NDK: rustup's `armv7-linux-androideabi` target and the NDK next to tv-home's SDK on the array
 (`/mnt/storage/plint/tv-home/sdk/ndk`); build output in `/mnt/storage/plint/tv-music/target`.
 
-Tests on the TV are muted, always (Filip's rule): `.scratch/tv-music-probe/mute.sh on|off` turns the stick's
+Tests on the TV are muted, always (Filip's rule): `apps/tv-music/test/mute.sh on|off` turns the stick's
 HDMI volume to 0 with the volume keys (the shell's volume command is refused on this Android) and the key
 clicks off, and puts both back.
 

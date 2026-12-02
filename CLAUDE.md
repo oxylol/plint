@@ -86,7 +86,7 @@ Ready-made:
 Also native: Tailscale, and you.
 
 Not on Plint but driven from it: the bedroom TV stick (a Strong Leap-Una on an old Samsung),
-with `plint tv`. Its home screen is built here (`apps/tv-home`). And Filip's PC (`filips-pc`,
+with `plint tv`. Its home screen and its Spotify app are built here (`apps/tv-home`, `apps/tv-music`). And Filip's PC (`filips-pc`,
 Windows; Ryzen 7 5800X, 16 GB, AMD RX 9070 XT with 16 GB, so no CUDA; his Claude Code), with
 `plint pc`, both ways.
 
@@ -186,7 +186,7 @@ What to know before touching one. The rest is in its README.
 - **TV stick**: "Bedroom TV", 1 GB of memory, Android 14, reached over adb on the LAN (its key and
   address are in `data/tv`). Filip drives it with the stick's own Bluetooth remote; the TV is
   reached through the stick's HDMI-CEC. Its home screen is Plint's own (`apps/tv-home`: YouTube,
-  Stremio, MORE). Filip's brief is "as fast as possible, change anything". What makes it quick,
+  Stremio, Spotify, MORE). Filip's brief is "as fast as possible, change anything". What makes it quick,
   all put back by `plint tv tune`: animations off; the stock home screen, calendar sync, the setup
   wizard and the live-subtitle service switched off (`data/tv/disabled.txt`; `plint tv enable
   <package>` puts one back; the stick's own `com.droidlogic` switches text-to-speech and the
@@ -201,6 +201,11 @@ What to know before touching one. The rest is in its README.
   stick and with it the TV. A while after a restart the stick shows a "reconnect your remote"
   notice (`com.mft.rcupair`) until a key is pressed. SmartTube is not on it: Play Protect blocks
   it as harmful, and that is Filip's call, not yours.
+  Its SPOTIFY tile is Plint's own Spotify app (`apps/tv-music`, Rust + librespot, signed in as Filip; the
+  official one, which lags here, stays under MORE as his backup). Tests of it on the TV only when the TV is
+  free and always muted (his rule): `apps/tv-music/test/mute.sh on|off` and the `silent` switch in its README.
+  Never press a media key on the stick unless `dumpsys media_session` says "Media button session is
+  se.plint.music/": the key goes to whichever app played last, and once started the official Spotify.
   A film that stutters: `plint tv video` while it plays. The stick's hardware decoder stops at
   1080p, and Stremio's player (Exo) falls back to software, a few frames a second, for 4K and
   for HEVC it does not declare (level above 4.1: the "HFR", many "HDR"/"DV" releases). The cure is
@@ -249,7 +254,8 @@ What to know before touching one. The rest is in its README.
   `plint tv youtube <words|link>` and `plint tv stremio <words>` put something on;
   `plint tv key …`, `open`, `screen`, `on|off`, `vol` drive it; `plint tv remote` when the remote is
   dead; `plint tv help` lists the rest.
-  After changing the home screen: `apps/tv-home/build.sh --install`.
+  After changing the home screen: `apps/tv-home/build.sh --install`; the Spotify app: `apps/tv-music/build.sh
+  --install` (screens checked first with `apps/tv-music/test/run.sh`).
 - **Filip's PC**: you and Claude on his PC may use each other and each other's machines freely
   (his word, 2026-11-29). `plint pc` (on? GPU? Claude?), `plint pc run "<PowerShell>"` (as `Filip`,
   an admin), `plint pc ask "<job>"` (Claude on the PC answers, `--permission-mode auto`), files with
