@@ -320,6 +320,8 @@ def publish_live(lab, rec: dict) -> None:
         if m.get("id") == "daytrader":
             ret = live["equity"] / rec["start"] - 1.0
             m["state"] = "running"
+            m["day_ret"] = ret                          # the board's "today": the session so far, at IEX prices
+            m["day_vs_index"] = None
             m["state_text"] = (f"in the session: {ret:+.2%} today so far, {len(live['positions'])} held, "
                                f"{live['fills']} trades ({live['at']} New York)" if live["at"] != "close" else
                                f"session over: {ret:+.2%} at IEX prices, settling at the full feed's")

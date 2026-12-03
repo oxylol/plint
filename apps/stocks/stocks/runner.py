@@ -35,11 +35,23 @@ class Runner:
             return
         ny = now.astimezone(cal.NY)
         today = ny.date().isoformat()
-        if not cal.is_trading_day(ny.date()) or not (9 * 60 + 20 <= ny.hour * 60 + ny.minute < 16 * 60):
+        minute = ny.hour * 60 + ny.minute
+        started = self.store.get("daytrade_started") == today
+        # a new session only before the close; one cut off may resume until its settlement is due
+        if not cal.is_trading_day(ny.date()) or not (9 * 60 + 20 <= minute < (16 * 60 + 30 if started else 16 * 60)):
             return
+        # once a day; again (three tries at most) if a restart cut the session off before it was settled: it picks
+        # up the decisions it had made
+        tries = self.store.get("daytrade_tries") or 0
         if self.store.get("daytrade_started") == today:
-            return
-        self.store.put("daytrade_started", today)
+            from .intraday.live import read_ledger
+            settled = any(r["date"] == today for r in read_ledger(self.cfg.data_dir))
+            if settled or tries >= 3:
+                return
+            self.store.put("daytrade_tries", tries + 1)
+        else:
+            self.store.put("daytrade_started", today)
+            self.store.put("daytrade_tries", 1)
         log.info("starting: stocks daytrade")
         try:
             self.day = subprocess.Popen([sys.executable, "-m", "stocks", "daytrade"])

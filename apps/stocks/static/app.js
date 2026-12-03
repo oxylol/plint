@@ -598,7 +598,7 @@
       run ? null : h("span", { class: "st" }, lamp("off"), stateWords(m)));
     var kids;
     if (!rec) {
-      kids = [name, h("span", { class: "c c-what" }, txt(m.what))];
+      kids = [name, h("span", { class: "c c-what" }, run && txt(m.state_text) ? txt(m.state_text) : txt(m.what))];   // the day trader's session before its first settled day
     } else {
       var lw = v ? VERDICT[lampOf(v)] : null;
       kids = [name,
