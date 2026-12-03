@@ -230,6 +230,10 @@ which picks the book; the exam stretch is run once for the picked books. The two
 the search, unlike the one rule the other rankers share; that is the point of a search, and it is why their
 reports show the judge stretch, not the climb. Figures and method: `SEARCH.md`.
 
+The same climb and judge picked **neural network 2** (`net2`, 2026-12-03), a network trained on Filip's PC on
+his reward: profit after costs plus a declared bonus per trade, in training and in the score. A new contestant,
+like the found books, with its own holding rule; not examined. Figures and method: `NET2.md`.
+
 ## The traps, and what closes each
 
 | trap (most of them met in Polybot) | what closes it here |

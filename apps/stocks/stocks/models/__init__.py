@@ -5,16 +5,17 @@ from __future__ import annotations
 from .base import Env, Model, ScoreModel
 from .events import Drift, Insiders
 from .learned import Blend, Net, NetFast, Ridge, Trees
+from .net2 import Net2
 from .rules import Index, Momentum, Reversal, Trend
 from .copy import Copy
 from .found import load as _found
 
 # the order the page lists them in when nothing else decides
 FOUND = _found()                     # the models the search found (models/found/*.json)
-CLASSES = (Index, Net, NetFast, Trees, Ridge, Blend, Momentum, Reversal, Drift, Insiders, Copy, Trend) + FOUND
+CLASSES = (Index, Net, NetFast, Net2, Trees, Ridge, Blend, Momentum, Reversal, Drift, Insiders, Copy, Trend) + FOUND
 AGENT = {"id": "agent", "title": "API agent", "kind": "agent",
          "what": "Claude reads the day's filings and news, writes a memo and trades at most four names a day, on $200 a month."}
-ORDER = ("index", "net", "netfast", "trees", "ridge", "blend", "agent", "momentum", "reversal", "drift", "insiders", "copy",
+ORDER = ("index", "net", "netfast", "net2", "trees", "ridge", "blend", "agent", "momentum", "reversal", "drift", "insiders", "copy",
          "trend") + tuple(c.id for c in FOUND)
 
 

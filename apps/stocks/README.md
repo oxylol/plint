@@ -18,6 +18,11 @@ of published signals led by the earnings surprise, picked from 24,072 models sco
 lab's book (`scorer/`), chosen on a stretch the search never saw and examined once. They read company accounts
 from the SEC's nightly file (`stocks/accounts.py`). How, and what it does not show: `SEARCH.md`.
 
+**Neural network 2** (`net2`, since 2026-12-02): a second network, trained on Filip's PC to make money rather than to
+rank: its portfolio's next-day return over the index after costs, plus a small bonus per trade (his choice), each
+stock's move capped at +-15 % a day in training. Holds five stocks. Picked on a stretch its search never saw; not
+examined. Its weights are refitted by hand on the PC. How, and what it does not show: `NET2.md`.
+
 ## Keys (in `/opt/plint/.env`, then `plint up stocks`)
 
 | key | for | without it |
@@ -74,7 +79,8 @@ stocks/
   models/                           the contestants (rules.py, learned.py, events.py)
   copytrade/                        copy trades: House reports, the plans, the books, the study
   search/                           the model search: signals, SEC accounts, the climb, judge and exam (SEARCH.md)
-  accounts.py                       the SEC's company accounts, fetched each evening for the found models
+  net2/                             neural network 2: inputs, training on the PC, the climb (NET2.md)
+  accounts.py                       the SEC's company accounts, fetched each evening for the found models and net2
   learn/                            the training table, ridge / trees / net, the walk-forward schedule
   agent/                            the desk: prompts, the model calls, the budget
   sec.py  filings.py  events.py     SEC filings: results days, insider purchases

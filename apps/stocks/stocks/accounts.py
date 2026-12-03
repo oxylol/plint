@@ -18,9 +18,9 @@ from pathlib import Path
 import pandas as pd
 
 BULK = "https://www.sec.gov/Archives/edgar/daily-index/xbrl/companyfacts.zip"
-# what the found models read (their signal "sue": a quarter's profit, and the shares for a market value); read
-# alone, the facts fit in the evening run's memory. A model that needs another waits and says which.
-VARIABLES = ["ni_q", "ni_q4", "ni", "shares"]
+# every figure the signals use: net2 reads all 50 signals (the found models only profit and shares). With the
+# lighter reader all of them fit in the evening run's memory (464 MB peak, 2026-12-03). A different list re-reads.
+VARIABLES = None
 EVER, ALWAYS = "0000-00-00", "9999-99-99"
 
 
@@ -73,14 +73,16 @@ class AccountsCache:
         except urllib.error.HTTPError as e:
             if e.code != 304:
                 raise
-            if self.ready() and meta.get("read_modified") == meta.get("modified"):
+            if self.ready() and meta.get("read_modified") == meta.get("modified") and meta.get("variables", "?") == VARIABLES:
                 return "company accounts: the SEC has no newer file"
         from .search.fundamentals import read_facts, tags_for
-        facts = read_facts(self.zip, self.links_path, say=lambda _t: None, tags=tags_for(VARIABLES))
+        facts = read_facts(self.zip, self.links_path, say=lambda _t: None,
+                           tags=None if VARIABLES is None else tags_for(VARIABLES))
         tmp = self.facts_path.with_suffix(".tmp")
         facts.to_parquet(tmp, index=False)
         tmp.replace(self.facts_path)
         meta["read_modified"] = meta.get("modified")
+        meta["variables"] = VARIABLES
         meta["read_at"] = time.strftime("%Y-%m-%dT%H:%M:%S")
         self.meta_path.write_text(json.dumps(meta))
         self._facts = None
