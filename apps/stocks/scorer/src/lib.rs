@@ -3,6 +3,7 @@
 //! (`stocks/search`), where thousands of candidates are scored; checked against the Python backtest.
 
 pub mod engine;
+pub mod intraday;
 pub mod market;
 pub mod run;
 

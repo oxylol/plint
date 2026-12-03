@@ -29,7 +29,8 @@ from .config import Config
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="stocks", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("command", nargs="?", default="serve",
-                    choices=["serve", "run", "research", "copy", "fit", "review", "filings", "universe", "status", "reset", "variant"])
+                    choices=["serve", "run", "daytrade", "research", "copy", "fit", "review", "filings", "universe", "status",
+                             "reset", "variant"])
     ap.add_argument("arg", nargs="?")
     ap.add_argument("--exam", action="store_true")
     ap.add_argument("--only", default="", help="research: only these models, comma separated")
@@ -66,6 +67,14 @@ def main(argv: list[str] | None = None) -> int:
             lab.store.put("fault", f"The evening run stopped: {e}")
             lab.say(f"evening run stopped: {e}", "warn")
             lab.doing(None)
+            raise
+        return 0
+    if a.command == "daytrade":                    # the day trader's session, started by the clock before the open
+        from .intraday.live import run as daytrade
+        try:
+            print(daytrade(lab))
+        except Exception as e:
+            lab.say(f"day trader stopped: {e}", "warn")
             raise
         return 0
     if a.command == "research":

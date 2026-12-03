@@ -435,8 +435,11 @@ def publish_state(lab: Lab, panel: Panel | None, recs: dict[str, Record], decisi
                   next_run: datetime | None = None, clock: datetime | None = None) -> None:
     cfg = lab.cfg
     models = getattr(lab, "models", None) or build(cfg.models)
-    metas = publish.metas(models)
+    from .intraday import live as daytrade
+    day_on = daytrade.read_spec(cfg.data_dir) is not None
+    metas = publish.metas(models, daytrader=day_on)
     by_id = {m.id: m for m in models}
+    day_rec, day_live = daytrade.record(lab, panel) if day_on else (None, None)
     names = lab.assets.names()
     now = publish.now_local()
     phase, phase_text = phase_of(lab, recs)
@@ -446,7 +449,18 @@ def publish_state(lab: Lab, panel: Panel | None, recs: dict[str, Record], decisi
         mid = meta["id"]
         m = by_id.get(mid)
         rec = recs.get(mid)
-        if mid == "agent":
+        if mid == "daytrader":
+            rec = day_rec
+            if not may_start(lab, mid):
+                state, text = "waiting", "waiting for its backtest"
+            elif day_live and day_live.get("at") != "close":
+                state, text = "running", f"in the session: {len(day_live.get('positions', []))} held at {day_live['at']} New York"
+            elif rec:
+                state, text = "running", ""
+            else:
+                state, text = "waiting", "starts at the next session's open"
+            horizon, scores_all = None, False
+        elif mid == "agent":
             state, text = ("running", "") if rec else ("waiting", "waiting for its API key" if not cfg.has_agent else "starts at the next evening run")
             if lab.agent_stopped == "month cap":
                 state, text = "off", "month cap reached"
@@ -464,6 +478,8 @@ def publish_state(lab: Lab, panel: Panel | None, recs: dict[str, Record], decisi
         dec = decisions.get(mid)
         s, d = publish.model_json(meta, rec, panel, cfg.index_symbol, lab.store, names, cfg.start_cash, state, text,
                                   horizon, scores_all, dec.orders if dec else None, dec.note if dec else "")
+        if mid == "daytrader":
+            d["live"] = day_live
         summaries.append(s)
         details[mid] = d
     data_day = lab.bars.last_day(cfg.index_symbol) if cfg.has_market_data else None

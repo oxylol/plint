@@ -15,7 +15,9 @@ FOUND = _found()                     # the models the search found (models/found
 CLASSES = (Index, Net, NetFast, Net2, Trees, Ridge, Blend, Momentum, Reversal, Drift, Insiders, Copy, Trend) + FOUND
 AGENT = {"id": "agent", "title": "API agent", "kind": "agent",
          "what": "Claude reads the day's filings and news, writes a memo and trades at most four names a day, on $200 a month."}
-ORDER = ("index", "net", "netfast", "net2", "trees", "ridge", "blend", "agent", "momentum", "reversal", "drift", "insiders", "copy",
+DAYTRADER = {"id": "daytrader", "title": "Day trader", "kind": "intraday",
+             "what": "Trades the 100 most traded stocks through the session, deciding every 5 minutes; all cash by the close."}
+ORDER = ("index", "net", "netfast", "net2", "daytrader", "trees", "ridge", "blend", "agent", "momentum", "reversal", "drift", "insiders", "copy",
          "trend") + tuple(c.id for c in FOUND)
 
 
@@ -25,4 +27,4 @@ def build(enabled: tuple[str, ...] = ()) -> list[Model]:
     return [c() for c in CLASSES if not enabled or c.id in enabled]
 
 
-__all__ = ["Env", "Model", "ScoreModel", "build", "CLASSES", "AGENT", "ORDER"]
+__all__ = ["Env", "Model", "ScoreModel", "build", "CLASSES", "AGENT", "DAYTRADER", "ORDER"]

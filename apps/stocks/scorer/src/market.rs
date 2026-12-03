@@ -95,21 +95,21 @@ impl Npy {
 
 /// The few values of meta.json the scorer needs, without a JSON library: a flat object of numbers and
 /// strings plus the symbol list.
-fn json_num(s: &str, key: &str) -> Option<f64> {
+pub(crate) fn json_num(s: &str, key: &str) -> Option<f64> {
     let at = s.find(&format!("\"{key}\""))? + key.len() + 2;
     let rest = s[at..].trim_start_matches(|c: char| c == ':' || c == ' ');
     let end = rest.find(|c: char| c == ',' || c == '}')?;
     rest[..end].trim().parse().ok()
 }
 
-fn json_str(s: &str, key: &str) -> Option<String> {
+pub(crate) fn json_str(s: &str, key: &str) -> Option<String> {
     let at = s.find(&format!("\"{key}\""))? + key.len() + 2;
     let rest = s[at..].trim_start_matches(|c: char| c == ':' || c == ' ');
     let rest = rest.strip_prefix('"')?;
     Some(rest[..rest.find('"')?].to_string())
 }
 
-fn json_syms(s: &str) -> Vec<String> {
+pub(crate) fn json_syms(s: &str) -> Vec<String> {
     let at = match s.find("\"syms\"") {
         Some(a) => a,
         None => return vec![],

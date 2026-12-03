@@ -12,7 +12,7 @@ from .bars import d2s
 from .book import Record
 from .cal import NY
 from .metrics import YEAR, clean, max_drawdown, thin
-from .models import AGENT, ORDER, ScoreModel
+from .models import AGENT, DAYTRADER, ORDER, ScoreModel
 from .panel import Panel
 from .store import Store
 
@@ -150,10 +150,12 @@ def waiting_all(meta_list: list[dict], store: Store, text: str) -> tuple[list[di
     return summaries, details
 
 
-def metas(models: list) -> list[dict]:
+def metas(models: list, daytrader: bool = False) -> list[dict]:
     """The models in the page's order, the agent among them."""
     by_id = {m.id: {"id": m.id, "title": m.title, "kind": m.kind, "what": m.what} for m in models}
     by_id["agent"] = dict(AGENT)
+    if daytrader:
+        by_id["daytrader"] = dict(DAYTRADER)
     return [by_id[i] for i in ORDER if i in by_id]
 
 

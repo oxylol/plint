@@ -22,6 +22,29 @@ log = logging.getLogger("stocks.runner")
 class Runner:
     def __init__(self, cfg: Config, store: Store, stop: threading.Event):
         self.cfg, self.store, self.stop = cfg, store, stop
+        self.day: subprocess.Popen | None = None        # the day trader's session, beside everything else
+
+    def day_trader(self, now: datetime) -> None:
+        """Start the day trader's session (`stocks daytrade`) before a trading day's open, once a day, when it has
+        a pick. It runs beside the clock's other jobs: it is small, and the session does not wait."""
+        if self.day is not None and self.day.poll() is not None:
+            if self.day.returncode != 0:
+                self.store.log(f"the day trader ended with an error (code {self.day.returncode}); see the container's log", "warn")
+            self.day = None
+        if self.day is not None or not (self.cfg.data_dir / "models" / "daytrader" / "spec.json").exists():
+            return
+        ny = now.astimezone(cal.NY)
+        today = ny.date().isoformat()
+        if not cal.is_trading_day(ny.date()) or not (9 * 60 + 20 <= ny.hour * 60 + ny.minute < 16 * 60):
+            return
+        if self.store.get("daytrade_started") == today:
+            return
+        self.store.put("daytrade_started", today)
+        log.info("starting: stocks daytrade")
+        try:
+            self.day = subprocess.Popen([sys.executable, "-m", "stocks", "daytrade"])
+        except OSError as e:
+            self.store.log(f"could not start the day trader: {e}", "warn")
 
     def child(self, *args: str, nice: int = 0) -> bool:
         """Run `python -m stocks <args>` and wait for it. Ends it if the container is stopping."""
@@ -88,6 +111,13 @@ class Runner:
                 self.child("review")
 
     def loop(self) -> None:
+        try:
+            self._loop()
+        finally:
+            if self.day is not None and self.day.poll() is None:
+                self.day.terminate()
+
+    def _loop(self) -> None:
         while not self.stop.is_set():
             self.child("run")
             if self.stop.is_set():
@@ -98,6 +128,7 @@ class Runner:
             checked = None
             while not self.stop.is_set():
                 now = datetime.now(timezone.utc)
+                self.day_trader(now)
                 if now >= nxt:
                     break
                 hour = now.strftime("%Y-%m-%d %H")

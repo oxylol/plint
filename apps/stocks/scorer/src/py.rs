@@ -7,13 +7,14 @@
 //!
 //! Score tables are float32 [T, N] in the panel's own rows and columns, NaN where a model has no opinion.
 
-use numpy::{IntoPyArray, PyReadonlyArray2, PyUntypedArrayMethods};
+use numpy::{IntoPyArray, PyReadonlyArray2, PyReadonlyArray3, PyUntypedArrayMethods};
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyList};
 use rayon::prelude::*;
 
 use crate::engine::{Every, TopK};
+use crate::intraday::{self as iday, IMarket, IRule, Src};
 use crate::market::Market;
 use crate::run::{cash_returns, daily_ic, run_index, run_topk, summarize, Record, Stats, Window};
 
@@ -225,8 +226,151 @@ impl PyMarket {
     }
 }
 
+
+// ── the day trader (intraday.rs) ─────────────────────────────────────────────────────────────────────
+
+/// `stocks_scorer.Intraday(dir, signals)`: the 5-minute market exported by `stocks/intraday/panel.py` and the
+/// signal tables (u8 [D, B, N] ranks) that blends are made of, kept in memory once.
+///
+///     m.window(20190102, 20230630)                     -> (d0, d1) rows
+///     m.index(d0, d1)                                  -> the index held through each session
+///     m.many(tables, jobs)                             -> list of dicts, in parallel
+///
+/// A job: d0, d1, k, hold_frac, max_new, max_hold, first, last_new, cost_scale, equity, and either "w" (one
+/// weight per signal: a blend) or "s" (an index into `tables`).
+#[pyclass(name = "Intraday", frozen)]
+struct PyIntraday {
+    m: IMarket,
+    sigs: Vec<Vec<u8>>,
+}
+
+struct IJob {
+    rule: IRule,
+    d0: usize,
+    d1: usize,
+    equity: bool,
+    w: Option<Vec<f32>>,
+    s: usize,
+}
+
+fn ijob_from(d: &Bound<'_, PyDict>) -> PyResult<IJob> {
+    let max_hold: Option<u32> = match d.get_item("max_hold")? {
+        Some(v) if !v.is_none() => Some(v.extract()?),
+        _ => None,
+    };
+    let w: Option<Vec<f32>> = match d.get_item("w")? {
+        Some(v) if !v.is_none() => Some(v.extract()?),
+        _ => None,
+    };
+    let rule = IRule {
+        k: get(d, "k", 5usize)?,
+        hold_frac: get(d, "hold_frac", 0.1f64)?,
+        max_new: get(d, "max_new", 5usize)?,
+        max_hold,
+        first: get(d, "first", 0usize)?,
+        last_new: get(d, "last_new", 70usize)?,
+        cost_scale: get(d, "cost_scale", 1.0f64)?,
+    };
+    if rule.k == 0 {
+        return Err(PyValueError::new_err("k must be at least 1"));
+    }
+    Ok(IJob { rule, d0: get(d, "d0", 0usize)?, d1: get(d, "d1", 0usize)?, equity: get(d, "equity", false)?, w, s: get(d, "s", 0usize)? })
+}
+
+impl PyIntraday {
+    fn cube<'a>(&self, s: &'a PyReadonlyArray3<'_, u8>) -> PyResult<&'a [u8]> {
+        if s.shape() != [self.m.d, self.m.b, self.m.n] {
+            return Err(PyValueError::new_err(format!("table is {:?}, the market is [{}, {}, {}]", s.shape(), self.m.d, self.m.b, self.m.n)));
+        }
+        s.as_slice().map_err(|_| PyValueError::new_err("tables must be C-contiguous uint8"))
+    }
+}
+
+#[pymethods]
+impl PyIntraday {
+    #[new]
+    #[pyo3(signature = (dir, signals=vec![]))]
+    fn new(dir: &str, signals: Vec<PyReadonlyArray3<'_, u8>>) -> PyResult<Self> {
+        let m = IMarket::load(std::path::Path::new(dir)).map_err(|e| PyValueError::new_err(e.to_string()))?;
+        let mut sigs = vec![];
+        for s in &signals {
+            if s.shape() != [m.d, m.b, m.n] {
+                return Err(PyValueError::new_err(format!("signal is {:?}, the market is [{}, {}, {}]", s.shape(), m.d, m.b, m.n)));
+            }
+            sigs.push(s.as_slice().map_err(|_| PyValueError::new_err("signals must be C-contiguous uint8"))?.to_vec());
+        }
+        Ok(PyIntraday { m, sigs })
+    }
+    #[getter(D)]
+    fn dd(&self) -> usize { self.m.d }
+    #[getter(B)]
+    fn bb(&self) -> usize { self.m.b }
+    #[getter(N)]
+    fn nn(&self) -> usize { self.m.n }
+    #[getter]
+    fn n_signals(&self) -> usize { self.sigs.len() }
+    #[getter]
+    fn days<'py>(&self, py: Python<'py>) -> Bound<'py, numpy::PyArray1<i32>> { self.m.days.clone().into_pyarray(py) }
+    #[getter]
+    fn syms<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyList>> { PyList::new(py, &self.m.syms) }
+
+    fn window(&self, day0: i32, day1: i32) -> (usize, usize) {
+        (self.m.row_from(day0), self.m.row_to(day1))
+    }
+
+    fn index<'py>(&self, py: Python<'py>, d0: usize, d1: usize) -> PyResult<Bound<'py, PyDict>> {
+        let e = iday::run_index(&self.m, d0, d1);
+        let rec = Record { equity: e.clone(), traded: vec![0.0; d1 + 1 - d0], cost: vec![0.0; d1 + 1 - d0], npos: vec![1; d1 + 1 - d0], fills: 0 };
+        let s = summarize(&rec, &e, None);
+        stats_dict(py, &s, &rec, true)
+    }
+
+    #[pyo3(signature = (tables, jobs))]
+    fn many<'py>(&self, py: Python<'py>, tables: Vec<PyReadonlyArray3<'py, u8>>, jobs: Vec<Bound<'py, PyDict>>) -> PyResult<Vec<Bound<'py, PyDict>>> {
+        let jobs: Vec<IJob> = jobs.iter().map(ijob_from).collect::<PyResult<_>>()?;
+        let tabs: Vec<&[u8]> = tables.iter().map(|s| self.cube(s)).collect::<PyResult<_>>()?;
+        for j in &jobs {
+            if j.d0 > j.d1 || j.d1 >= self.m.d {
+                return Err(PyValueError::new_err(format!("days {}..{} are not inside 0..{}", j.d0, j.d1, self.m.d)));
+            }
+            match &j.w {
+                Some(w) if w.len() != self.sigs.len() => return Err(PyValueError::new_err(format!("{} weights for {} signals", w.len(), self.sigs.len()))),
+                None if j.s >= tabs.len() => return Err(PyValueError::new_err(format!("job asks for table {} of {}", j.s, tabs.len()))),
+                _ => {}
+            }
+        }
+        let out: Vec<(Stats, iday::IRecord)> = py.detach(|| {
+            let mut keys: Vec<(usize, usize)> = jobs.iter().map(|j| (j.d0, j.d1)).collect();
+            keys.sort();
+            keys.dedup();
+            let bases: Vec<Vec<f64>> = keys.par_iter().map(|&(a, b)| iday::run_index(&self.m, a, b)).collect();
+            jobs.par_iter()
+                .map(|j| {
+                    let ix = &bases[keys.binary_search(&(j.d0, j.d1)).unwrap()];
+                    let src = match &j.w {
+                        Some(w) => Src::Blend(&self.sigs, w),
+                        None => Src::Table(tabs[j.s]),
+                    };
+                    iday::score(&self.m, &src, &j.rule, j.d0, j.d1, ix)
+                })
+                .collect()
+        });
+        out.iter()
+            .zip(&jobs)
+            .map(|((s, r), j)| {
+                let d = stats_dict(py, s, &r.rec, j.equity)?;
+                d.set_item("days_traded", r.days_traded)?;
+                d.set_item("bars_held", r.bars_held)?;
+                d.set_item("trades_day", r.rec.fills as f64 / r.rec.traded.len().max(1) as f64)?;
+                Ok(d)
+            })
+            .collect()
+    }
+}
+
 #[pymodule]
 fn stocks_scorer(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<PyMarket>()?;
+    m.add_class::<PyIntraday>()?;
     Ok(())
 }

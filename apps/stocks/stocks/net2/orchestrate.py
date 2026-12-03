@@ -62,15 +62,17 @@ def sh(cmd: list[str], timeout: int = 7200) -> str:
     return r.stdout
 
 
-def train(cfg: dict, seed: int, fits: list[int], predict_to: int, tag: str, save_model: bool = False) -> Path:
-    """One training on the PC; returns the local path of its score table. Retried when the PC is away."""
+def train(cfg: dict, seed: int, fits: list[int], predict_to: int, tag: str, save_model: bool = False,
+          kind: str = "net2", data: str = f"{PC}/data", root: Path = ROOT) -> Path:
+    """One training on the PC; returns the local path of its score table. Retried when the PC is away. `kind`,
+    `data` and `root` let the day trader's network (stocks/intraday/inet.py) use the same queue."""
     jid = f"{name(cfg)}_{tag}_s{seed}"
-    local = ROOT / "out" / f"{jid}.npy"
+    local = root / "out" / f"{jid}.npy"
     if local.exists():
         return local
-    job = {"id": jid, "data": f"{PC}/data", "out": f"{PC}/out", "cfg": {**cfg, "seed": seed}, "fits": fits,
+    job = {"id": jid, "kind": kind, "data": data, "out": f"{PC}/out", "cfg": {**cfg, "seed": seed}, "fits": fits,
            "predict_to": predict_to, "save_model": save_model}
-    path = ROOT / "jobs" / f"{jid}.json"
+    path = root / "jobs" / f"{jid}.json"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(job))
     for attempt in range(10 ** 6):                  # the PC asleep or off: the climb waits for it
@@ -90,9 +92,11 @@ def train(cfg: dict, seed: int, fits: list[int], predict_to: int, tag: str, save
                         raise RuntimeError(f"failed on the PC: {err.strip()[-300:]}")
             else:                                   # no worker: one process per job, as before
                 sh(["scp", "-q", str(path), f"pc:{PC}/jobs/{jid}.json"], 120)
-                sh(["plint", "pc", "run", f"& {PC}/venv/Scripts/python.exe -W ignore {PC}/net2/train.py {PC}/jobs/{jid}.json"])
+                script = "train.py" if kind == "net2" else "itrain.py"
+                sh(["plint", "pc", "run", f"& {PC}/venv/Scripts/python.exe -W ignore {PC}/net2/{script} {PC}/jobs/{jid}.json"])
             files = [f"pc:{PC}/out/{jid}.npy", f"pc:{PC}/out/{jid}.json"] + ([f"pc:{PC}/out/{jid}.pt"] if save_model else [])
-            sh(["scp", "-q", *files, str(ROOT / "out") + "/"], 600)
+            (root / "out").mkdir(parents=True, exist_ok=True)
+            sh(["scp", "-q", *files, str(root / "out") + "/"], 900)
             return local
         except Exception as e:                      # the PC asleep, off or busy: wait and try again
             if "failed on the PC" in str(e) and attempt >= 2:
