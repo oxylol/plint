@@ -23,9 +23,10 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex, mpsc};
 use std::time::{Duration, Instant, SystemTime};
 
-/// The same id every start, so Spotify sees one device, not a new one each time.
-const DEVICE_ID: &str = "8c1f4e2a9b7d3c6e5f0a1b2c3d4e5f6a7b8c9d0e";
-const DEVICE_NAME: &str = "Plint Spotify";
+/// The same id every start, so Spotify sees one device, not a new one each time. Tests on Plint
+/// (`desk --spotify`) are another device: the same id from two places throws the stick off Spotify.
+const DEVICE_ID: &str = if cfg!(target_os = "android") { "8c1f4e2a9b7d3c6e5f0a1b2c3d4e5f6a7b8c9d0e" } else { "8c1f4e2a9b7d3c6e5f0a1b2c3d4e5f6a7b8c9d0f" };
+const DEVICE_NAME: &str = if cfg!(target_os = "android") { "Plint Spotify" } else { "Plint Spotify (test on Plint)" };
 const API: &str = "https://api.spotify.com/v1";
 const PATHFINDER: &str = "https://api-partner.spotify.com/pathfinder/v2/query";
 const MADE_FOR_YOU: &str = "spotify:section:0JQ5DAUnp4wcj0bCb3wh3S";
@@ -345,16 +346,18 @@ fn strip_tags(s: &str) -> String {
 }
 
 // ── the backend ──────────────────────────────────────────────
+/// One connection to Spotify. When it is lost (the network drops, Spotify closes it) a new one is made,
+/// with a new Shared; the Web API and the caches carry over.
 struct Shared {
-    api: Api,
+    api: Arc<Api>,
     session: Session,
     spirc: Spirc,
     tx: mpsc::Sender<Event>,
     wake: Wake,
     state: Mutex<PlayerState>,
     /// uri → (title, cover), from everything seen, for headers and "Playing from"
-    names: Mutex<HashMap<String, (String, Option<String>)>>,
-    folders: Mutex<HashMap<String, Vec<Card>>>,
+    names: Arc<Mutex<HashMap<String, (String, Option<String>)>>>,
+    folders: Arc<Mutex<HashMap<String, Vec<Card>>>>,
     dir: PathBuf,
 }
 
@@ -438,7 +441,6 @@ async fn run(wake: Wake, paths: Paths, silent: bool, rx_req: mpsc::Receiver<Requ
     // the client the sign-in was made with (tools/login); on the stick librespot passes as Linux for the
     // same reason (vendor/librespot-core/PLINT.md)
     let config = SessionConfig { client_id: "65b708073fc0480ea92a077233ca87bd".into(), device_id: DEVICE_ID.into(), autoplay: Some(true), ..Default::default() };
-    let session = Session::new(config, cache);
     let mixer: Arc<dyn Mixer> = match SoftMixer::open(MixerConfig::default()) {
         Ok(m) => Arc::new(m),
         Err(e) => {
@@ -446,34 +448,15 @@ async fn run(wake: Wake, paths: Paths, silent: bool, rx_req: mpsc::Receiver<Requ
             return;
         }
     };
-    let player = Player::new(PlayerConfig::default(), session.clone(), mixer.get_soft_volume(), move || crate::audio::sink(silent));
-    let mut events = player.get_player_event_channel();
-    let connect = ConnectConfig { name: DEVICE_NAME.into(), device_type: DeviceType::Tv, initial_volume: u16::MAX, ..Default::default() };
-    let (spirc, task) = match Spirc::new(connect, session.clone(), creds, player.clone(), mixer.clone()).await {
-        Ok(x) => x,
-        Err(e) => {
-            log::error!("connect: {e}");
-            send(Event::Toast(format!("Could not reach Spotify: {e}")));
-            send(Event::SignIn(None));
-            return;
-        }
-    };
-    tokio::spawn(task);
     let http = reqwest::Client::builder().timeout(Duration::from_secs(20)).build().unwrap();
-    let api = Api { http, tok: tokio::sync::Mutex::new(web), path: paths.data.join("webapi.json") };
-    let sh = Arc::new(Shared {
-        api,
-        session: session.clone(),
-        spirc,
-        tx: tx.clone(),
-        wake: wake.clone(),
-        state: Mutex::new(PlayerState::default()),
-        names: Mutex::new(HashMap::new()),
-        folders: Mutex::new(HashMap::new()),
-        dir: paths.data.clone(),
-    });
-    sh.send(Event::SignIn(Some(session.username())));
-    log::info!("signed in as {} ({})", session.username(), session.country());
+    let api = Arc::new(Api { http, tok: tokio::sync::Mutex::new(web), path: paths.data.join("webapi.json") });
+    let names: Arc<Mutex<HashMap<String, (String, Option<String>)>>> = Arc::default();
+    let folders: Arc<Mutex<HashMap<String, Vec<Card>>>> = Arc::default();
+
+    // the connection of the moment; None while (re)connecting
+    let (now_tx, now_rx) = tokio::sync::watch::channel::<Option<Arc<Shared>>>(None);
+    // a request that found the connection closed says so here, so a new one is made at once
+    let lost = Arc::new(tokio::sync::Notify::new());
 
     // requests from the screen, each on its own task so a slow page never holds up play/pause
     let (qtx, mut qrx) = tokio::sync::mpsc::unbounded_channel::<Request>();
@@ -484,20 +467,112 @@ async fn run(wake: Wake, paths: Paths, silent: bool, rx_req: mpsc::Receiver<Requ
             }
         }
     });
-    let sh2 = sh.clone();
+    let (lost2, tx2, wake2) = (lost.clone(), tx.clone(), wake.clone());
     tokio::spawn(async move {
         while let Some(r) = qrx.recv().await {
-            let sh = sh2.clone();
+            let (mut now, lost, tx, wake) = (now_rx.clone(), lost2.clone(), tx2.clone(), wake2.clone());
             tokio::spawn(async move {
+                // made while reconnecting: it runs once the connection is back, if that is soon
+                let sh = tokio::time::timeout(Duration::from_secs(20), async { now.wait_for(|s| s.is_some()).await.map(|s| s.clone()) }).await;
+                let Ok(Ok(Some(sh))) = sh else {
+                    let _ = tx.send(Event::Toast("Can't reach Spotify right now".into()));
+                    wake();
+                    return;
+                };
                 if let Err(e) = handle(&sh, r).await {
                     log::warn!("{e}");
-                    sh.send(Event::Toast(e));
+                    if e.contains("channel closed") {
+                        lost.notify_one();
+                        sh.send(Event::Toast("Lost Spotify, reconnecting…".into()));
+                    } else {
+                        sh.send(Event::Toast(e));
+                    }
                 }
             });
         }
     });
 
-    // the player's events into the screen's picture of what plays
+    let mut first = true;
+    let mut tries = 0u32;
+    loop {
+        let session = Session::new(config.clone(), cache.clone());
+        let player = Player::new(PlayerConfig::default(), session.clone(), mixer.get_soft_volume(), move || crate::audio::sink(silent));
+        let events = player.get_player_event_channel();
+        let connect = ConnectConfig { name: DEVICE_NAME.into(), device_type: DeviceType::Tv, initial_volume: u16::MAX, ..Default::default() };
+        match Spirc::new(connect, session.clone(), creds.clone(), player.clone(), mixer.clone()).await {
+            Ok((spirc, task)) => {
+                tries = 0;
+                let sh = Arc::new(Shared {
+                    api: api.clone(),
+                    session: session.clone(),
+                    spirc,
+                    tx: tx.clone(),
+                    wake: wake.clone(),
+                    state: Mutex::new(PlayerState::default()),
+                    names: names.clone(),
+                    folders: folders.clone(),
+                    dir: paths.data.clone(),
+                });
+                if first {
+                    sh.send(Event::SignIn(Some(session.username())));
+                    log::info!("signed in as {} ({})", session.username(), session.country());
+                } else {
+                    // what played went with the old connection: the bar says nothing plays
+                    sh.push_state();
+                    log::info!("reconnected to Spotify");
+                }
+                first = false;
+                now_tx.send_replace(Some(sh.clone()));
+                let mut task = tokio::spawn(task);
+                let mut task_done = false;
+                tokio::select! {
+                    _ = &mut task => {
+                        task_done = true;
+                        log::warn!("lost Spotify: the Connect link ended")
+                    }
+                    _ = player_events(&sh, events) => log::warn!("lost Spotify: the player stopped"),
+                    _ = lost.notified() => log::warn!("lost Spotify: a request found the connection closed"),
+                    _ = ended(&session) => log::warn!("lost Spotify: the session ended"),
+                }
+                now_tx.send_replace(None);
+                let _ = sh.spirc.shutdown();
+                session.shutdown();
+                if !task_done {
+                    // let the old link say goodbye, but not for long when the network is gone
+                    let _ = tokio::time::timeout(Duration::from_secs(5), task).await;
+                }
+            }
+            Err(e) if matches!(e.kind, librespot_core::error::ErrorKind::Unauthenticated | librespot_core::error::ErrorKind::PermissionDenied) => {
+                log::error!("connect: {e}");
+                send(Event::Toast(format!("Spotify refused the sign-in: {e}")));
+                send(Event::SignIn(None));
+                return;
+            }
+            Err(e) => {
+                log::warn!("connect: {e}");
+                if tries == 0 {
+                    send(Event::Toast("Could not reach Spotify, trying again".into()));
+                }
+                session.shutdown();
+            }
+        }
+        drop(player);
+        // straight away the first time (the link was just lost), then slower while Spotify stays out of reach
+        let wait = [0, 2, 5, 10, 30][(tries as usize).min(4)];
+        tries += 1;
+        tokio::time::sleep(Duration::from_secs(wait)).await;
+    }
+}
+
+/// Returns when the session has ended (it is checked every few seconds).
+async fn ended(session: &Session) {
+    while !session.is_invalid() {
+        tokio::time::sleep(Duration::from_secs(5)).await;
+    }
+}
+
+/// The player's events into the screen's picture of what plays. Returns when the player is gone.
+async fn player_events(sh: &Arc<Shared>, mut events: librespot_playback::player::PlayerEventChannel) {
     while let Some(ev) = events.recv().await {
         let mut changed = true;
         let mut fetch = false;

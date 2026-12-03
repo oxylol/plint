@@ -29,6 +29,11 @@ calls, from his phone's app).
   artists, search, saving and the queue; librespot's session for playback (Connect device "Plint Spotify", his name for it),
   Spotify's own playlists, the library's folders, and Home's Made for you / top mixes (the private Home
   query, from Spotifast, MIT). `src/audio.rs` the sound: AAudio on the stick, a silent meter elsewhere.
+  When the connection is lost (the network drops, Spotify closes it; seen 2026-12-02, after which every
+  key said "Internal error { channel closed }" until a restart) a new one is made at once, then after 2, 5,
+  10 and every 30 s; what plays stops, and keys pressed meanwhile run once it is back (within 20 s).
+  `desk --spotify` on Plint is its own Connect device, "Plint Spotify (test on Plint)": the stick's id from
+  two places would throw the stick off.
 - `android/` the manifest and a little Java: `Main` (the NativeActivity), `PlaybackService` (a
   media-playback foreground service with the media session, so it plays on behind YouTube and the remote's
   play/pause key reaches it), `Native` (the calls to and from Rust, `src/android.rs`).
