@@ -5,8 +5,8 @@
     spy_o spy_c [D, 78] float32 · meta.json (syms, slip_bps, impact, start_cash)
 
 Bar b is 9:30 + 5b to 9:35 + 5b, New York. A half day has bars only to 13:00 (the rest are NaN).
-The half-spread by stock and its time-of-day factor come from costs.py's calibration (costs.json) when it is
-there; until then from the lab's table by dollar volume (book.Costs) and a flat day.
+The half-spread by stock, its time-of-day factor and its year's level come from costs.py's calibration
+(costs.json) when it is there; until then from the lab's table by dollar volume (book.Costs) and a flat day.
 
     python -m stocks.intraday.panel"""
 from __future__ import annotations
@@ -103,6 +103,10 @@ def main() -> None:
         for floor, bps in sorted(cal["buckets"]):
             half[a >= floor] = bps
         half[np.isnan(half)] = cal["buckets"][-1][1] if cal["buckets"] else 20.0
+        years = days // 10000
+        by_year = {int(k): v for k, v in cal.get("by_year", {}).items()}
+        f = np.array([by_year.get(int(y), cal["mid_median"]) / cal["mid_median"] for y in years], dtype=np.float32)
+        half *= f[:, None]                                                  # the year's spreads against all years'
         tod = np.array(cal["tod"], dtype=np.float32)
         how = "measured (costs.json)"
     else:

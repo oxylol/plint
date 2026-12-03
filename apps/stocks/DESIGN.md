@@ -234,6 +234,12 @@ The same climb and judge picked **neural network 2** (`net2`, 2026-12-03), a net
 his reward: profit after costs plus a declared bonus per trade, in training and in the score. A new contestant,
 like the found books, with its own holding rule; not examined. Figures and method: `NET2.md`.
 
+The **day trader** (`daytrader`, 2026-12-03) is the one book that trades inside the day: it decides every 5
+minutes, fills at the next 5-minute open and is all cash at the close, so the lab's daily book cannot replay it.
+It has its own book (`stocks/intraday/book.py`, and the same rules in Rust for the search), its own costs (spreads
+measured from quotes, dearer at the open) and its own yardstick in its report: the index held through the session,
+Filip's choice. On the page it is set against the full index like every book. Figures and method: `INTRADAY.md`.
+
 ## The traps, and what closes each
 
 | trap (most of them met in Polybot) | what closes it here |

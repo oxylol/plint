@@ -145,7 +145,9 @@ What to know before touching one. The rest is in its README.
   `stocks-search`) gave two books, `found` and `found_last`, that read the SEC's company accounts each evening
   (`stocks/accounts.py`). Their exam was run once, at his asking; it is not run again. `net2` (Neural network 2,
   `apps/stocks/NET2.md`) is trained on Filip's PC (`stocks/net2/`, two workers at most: four froze the PC) and
-  refitted only by hand; its exam has not been asked for.
+  refitted only by hand; its exam has not been asked for. `daytrader` (`apps/stocks/INTRADAY.md`) trades in the
+  session: `stocks daytrade`, started by the clock at 9:20 New York, live from IEX, settled at SIP prices after the
+  close (`data/stocks/daytrader/ledger.json`); its pick is `data/stocks/models/daytrader/spec.json`.
   Never add a broker or an order call: nothing here can place a real order, and that is the point.
 - **Ultron**: celeris-1 (`CELERIS_API_KEY`) or Claude Haiku (`ULTRON_ANTHROPIC_API_KEY`; MIND in
   the page's TUNE sheet) answers as Ultron. The voice is VoiceStudio on Filip's PC

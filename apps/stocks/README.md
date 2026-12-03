@@ -23,6 +23,12 @@ rank: its portfolio's next-day return over the index after costs, plus a small b
 stock's move capped at +-15 % a day in training. Holds five stocks. Picked on a stretch its search never saw; not
 examined. Its weights are refitted by hand on the PC. How, and what it does not show: `NET2.md`.
 
+**Day trader** (`daytrader`, from 2026-12-03): trades the month's 100 most traded stocks through the session,
+deciding every 5 minutes from IEX's live prices, all cash by the close; settled each evening at the full feed's
+prices. Searched with a Rust day-trading book on 5-minute history and measured spreads; trading more did worse, so
+its pick buys one stock after the open and sells it at the close. Judged against the index held through the session.
+How, and what it does not show: `INTRADAY.md`.
+
 ## Keys (in `/opt/plint/.env`, then `plint up stocks`)
 
 | key | for | without it |
@@ -55,6 +61,7 @@ The exam stretch (the last eighteen months, held back) is never run by itself:
 ```
 docker exec stocks python -m stocks status            keys, data, books, spend
 docker exec stocks python -m stocks run               one evening run now
+docker exec stocks python -m stocks daytrade          the day trader's session now (the clock starts it at 9:20 New York)
 docker exec stocks python -m stocks research          the design-stretch backtests again
 docker exec stocks python -m stocks research --exam   the held-back stretch (counted every time)
 docker exec stocks python -m stocks copy              the copy study: House reports, every person's copy book, the picks
@@ -80,6 +87,7 @@ stocks/
   copytrade/                        copy trades: House reports, the plans, the books, the study
   search/                           the model search: signals, SEC accounts, the climb, judge and exam (SEARCH.md)
   net2/                             neural network 2: inputs, training on the PC, the climb (NET2.md)
+  intraday/                         the day trader: 5-minute history, costs, signals, climb, the live session (INTRADAY.md)
   accounts.py                       the SEC's company accounts, fetched each evening for the found models and net2
   learn/                            the training table, ridge / trees / net, the walk-forward schedule
   agent/                            the desk: prompts, the model calls, the budget

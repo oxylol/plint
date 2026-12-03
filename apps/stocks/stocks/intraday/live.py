@@ -140,7 +140,7 @@ class Market:
         for _ in range(25):
             first = cal.prev_trading_day(first)
         start = first.year * 10000 + first.month * 100 + first.day
-        bars = lab.bars.read(start=start, symbols=self.syms, columns=["c", "v", "vw"])
+        bars = lab.bars.read(start=start, symbols=self.syms, columns=["d", "sym", "c", "v", "vw"])
         rows = [d.year * 10000 + d.month * 100 + d.day for d in self.days]
         close = bars.pivot_table(index="d", columns="sym", values="c").reindex(columns=self.syms)
         dol = (bars.assign(x=bars["v"] * bars["vw"]).pivot_table(index="d", columns="sym", values="x").reindex(columns=self.syms))
@@ -158,7 +158,9 @@ class Market:
         a = np.nan_to_num(self.adv_sip, nan=0.0)
         for floor, bps in sorted(costs["buckets"]):
             half[a >= floor] = bps
-        self.a["half"] = half
+        by_year = {int(k): v for k, v in costs.get("by_year", {}).items()}
+        year = by_year.get(self.today.year, by_year[max(by_year)] if by_year else costs["mid_median"])
+        self.a["half"] = half * np.float32(year / costs["mid_median"])          # this year's spreads, as the search priced
         self.tod = np.array(costs["tod"], dtype=np.float32)
         # IEX's own dollars traded a day (what `attention` compares today's IEX volume with)
         dv = np.nansum(self.a["v"] * self.a["vw"], axis=1)                      # [D, n]

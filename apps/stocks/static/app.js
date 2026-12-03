@@ -394,7 +394,7 @@
     return o;
   }
   function model(id) { var a = order().all; for (var i = 0; i < a.length; i++) if (txt(a[i].id) === id) return a[i]; return null; }
-  var KIND = { index: "the bar", rule: "rule", learned: "learned", agent: "agent", copy: "copies trades" };
+  var KIND = { index: "the bar", rule: "rule", learned: "learned", agent: "agent", copy: "copies trades", intraday: "day trades" };
   function kindWord(m) { return pick(KIND, m.kind) || txt(m.kind); }
   /* why a model is not running, in the engine's own words */
   function stateWords(m) {

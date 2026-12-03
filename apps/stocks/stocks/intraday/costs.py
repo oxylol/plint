@@ -1,11 +1,11 @@
 """What trading costs through the day, measured: the quoted spread (SIP national best bid and offer) of the day's
 top 100 at twelve moments of the session, on about one trading day a month since 2016. From it, costs.json: the
-half-spread by dollars traded a day (the lab's buckets, filled with what was measured at midday) and its factor by
-time of day (the open is dearer). panel.py reads it.
+half-spread by dollars traded a day (the lab's buckets, filled with what was measured at midday), its factor by
+time of day (the open is dearer) and by year (spreads were wider in 2025-26). panel.py and live.py read it.
 
 Run inside the stocks container (it holds the Alpaca keys), after panel.py has written the days and members:
 
-    docker exec -i -w /app stocks python - < stocks/intraday/costs.py      (writes /cache/intraday/quotes.parquet)
+    docker exec -i -e PART=0 -e PARTS=4 -w /app stocks python - < stocks/intraday/costs.py   (and PART=1..3 beside it)
     python -m stocks.intraday.costs fit                                       (writes /search/intraday/costs.json)"""
 import json
 import os
@@ -18,7 +18,8 @@ import pandas as pd
 
 BARS = [0, 1, 3, 6, 12, 24, 36, 48, 60, 70, 76, 77]
 FLOORS = [1e9, 2e8, 5e7, 2e7, 5e6, 0.0]          # the lab's buckets of dollars traded a day (book.Costs)
-SAMPLES = Path("/cache/intraday/quotes.parquet")
+PART, PARTS = int(os.environ.get("PART", 0)), int(os.environ.get("PARTS", 1))    # several at once: each call is slow
+SAMPLES = Path(f"/cache/intraday/quotes{PART}.parquet")
 
 
 def sample() -> None:
@@ -29,7 +30,7 @@ def sample() -> None:
     uni = json.loads(Path("/cache/intraday/universe100.json").read_text())
     spy = pd.read_parquet("/cache/intraday/bars5/SPY.parquet", columns=["d", "bar"])
     full = spy.groupby("d")["bar"].max()
-    days = [int(d) for d in full.index if full[d] == 77 and int(d) // 100 >= 201604][::21]
+    days = [int(d) for d in full.index if full[d] == 77 and int(d) // 100 >= 201604][::21][PART::PARTS]
     ny = ZoneInfo("America/New_York")
     rows, tic = [], time.time()
     done = set()
@@ -65,7 +66,8 @@ def sample() -> None:
 
 def fit() -> None:
     panel = Path("/search/intraday/panel")
-    q = pd.read_parquet(SAMPLES)
+    q = pd.concat([pd.read_parquet(p) for p in sorted(SAMPLES.parent.glob("quotes*.parquet"))], ignore_index=True)
+    q = q.drop_duplicates(["d", "bar", "sym"])
     days = np.load(panel / "days.npy")
     syms = json.loads((panel / "meta.json").read_text())["syms"]
     adv = np.load(panel / "adv.npy")
@@ -88,7 +90,7 @@ def fit() -> None:
     by_bar = f.groupby(q.loc[f.index, "bar"]).median()
     tod = np.interp(np.arange(78), by_bar.index.to_numpy(float), by_bar.to_numpy(float))
     out = {"buckets": buckets, "tod": [round(float(x), 4) for x in tod], "by_bar": {int(k): round(float(v), 4) for k, v in by_bar.items()},
-           "measurements": int(len(q)), "days": int(q["d"].nunique()),
+           "measurements": int(len(q)), "days": int(q["d"].nunique()), "mid_median": round(float(mid["half_bps"].median()), 4),
            "by_year": {int(y): round(float(g["half_bps"].median()), 3) for y, g in mid.groupby(mid["d"] // 10000)}}
     Path("/search/intraday/costs.json").write_text(json.dumps(out, indent=1))
     print(json.dumps({k: v for k, v in out.items() if k != "tod"}, indent=1))

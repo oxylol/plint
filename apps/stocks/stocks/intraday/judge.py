@@ -47,7 +47,8 @@ def main(rule_run: str, net_run: str | None = None) -> None:
             print(f"network iteration {r['iteration']}: climb {r['climb']:+.2%}  judge {r['judge']:+.2%}  {r['why']}")
     best = max(r["judge"] for r in rows)
     pick = next(r for r in rows if r["judge"] >= best - 0.005)     # within half a point, the earlier: less searched
-    Path("/search/intraday/pick.json").write_text(json.dumps({"rows": rows, "pick": pick}, indent=1))
+    Path("/search/intraday/pick.json").write_text(json.dumps({"rows": rows, "pick": pick, "rule_run": rule_run,
+                                                              "net_run": net_run}, indent=1))
     print(f"pick: {pick['source']} iteration {pick['iteration']}, judge {pick['judge']:+.2%}")
 
 
