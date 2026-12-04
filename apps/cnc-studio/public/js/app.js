@@ -85,6 +85,9 @@ const state = {
   subprograms: store.get('subs', []),
   library: { mill: store.get('lib.mill', null) || defaultLibrary('mill'), lathe: store.get('lib.lathe', null) || defaultLibrary('lathe') },
   libraryInfo: store.get('libInfo', { mill: null, lathe: null }),
+  // wear offsets (Iteration 2) by offset number: mill { d: radius wear }, lathe { x: diameter wear, z } — machine
+  // state, kept apart from the tool library so editing one never regenerates a register outline
+  wear: { mill: store.get('wear.mill', null) || {}, lathe: store.get('wear.lathe', null) || {} },
   stockMode: 'program',
   manualStock: store.get('manualStock', { mill: { kind: 'box', min: [-50, -50, -20], max: [50, 50, 0] }, lathe: { kind: 'lathe', diameter: 50, length: 80, faceStock: 0, innerDiameter: 0 } }),
   settings: { ...SETTINGS_DEFAULTS, ...store.get('settings', {}) },
@@ -145,6 +148,8 @@ function interpOptions(machine = state.machine) {
     toolLibrary: state.library[machine],
     blockDelete: s.blockDelete,
     settings: { rapidMill: s.rapidMill, rapidLathe: s.rapidLathe, toolChangeTime: s.toolChangeTime, maxRpm: s.maxRpm, latheRadiusMode: s.latheRadiusMode },
+    // wear offsets apply only with Iteration 2 on (without the table the interpreter behaves as before)
+    ...(it2() ? { wear: state.wear[machine] } : {}),
   };
 }
 
@@ -159,7 +164,7 @@ function jobOptions() {
   const manual = state.stockMode === 'manual' ? state.manualStock : null;
   return {
     interp: interpOptions,
-    key: hashStr(JSON.stringify([s.rapidMill, s.rapidLathe, s.toolChangeTime, s.maxRpm, s.latheRadiusMode, s.blockDelete, s.resolution, state.library, state.subprograms, manual, !!s.iteration2])),
+    key: hashStr(JSON.stringify([s.rapidMill, s.rapidLathe, s.toolChangeTime, s.maxRpm, s.latheRadiusMode, s.blockDelete, s.resolution, state.library, state.subprograms, manual, !!s.iteration2, it2() ? state.wear : null])),
     resolution: s.resolution,
     voxelBudget: VOXEL_BUDGET,
     manualStock: manual,
@@ -982,6 +987,21 @@ function renderLibSource() {
     : `Library: <b>built-in ${state.machine} tools</b> — import your CncSimulator5 register to use your own tools.`;
 }
 
+// wear offsets (Iteration 2): editable on every row, library and program tools alike — the value belongs to the
+// offset number (mill D n, lathe offset n = T0n0n), not to the tool
+function fmtWear(v) { return String(+v.toFixed(4)); }
+function wearCell(m, n) {
+  const e = state.wear[m][n] || {};
+  const inp = (k, title) => {
+    const v = Number.isFinite(e[k]) && Math.abs(e[k]) > 1e-9 ? e[k] : 0;
+    return `<input type="number" step="0.01" data-w="${k}" value="${v ? fmtWear(v) : ''}" placeholder="0" class="${v ? 'nz' : ''}" title="${escapeHtml(title)}">`;
+  };
+  const tt = `T${String(n).padStart(2, '0')}${String(n).padStart(2, '0')}`;
+  return m === 'lathe'
+    ? `<td class="wear it2-only"><label>X wear Ø${inp('x', `Offset ${n} X wear, on the diameter (mm): moves the tool whenever ${tt} is active — negative makes an outside diameter smaller. G10 P${n} X… (U… adds) sets it from a program.`)}</label><label>Z wear${inp('z', `Offset ${n} Z wear (mm): moves the tool in Z whenever ${tt} is active. G10 P${n} Z… (W… adds) sets it from a program.`)}</label></td>`
+    : `<td class="wear it2-only"><label>D wear${inp('d', `D${n} wear (mm, on the radius): G41/G42 with D${n} offset by the tool's radius plus this — negative removes more on an outside contour. G10 L13 P${n} R… sets it from a program.`)}</label></td>`;
+}
+
 function renderTools() {
   const m = state.machine;
   const lib = state.library[m];
@@ -1013,7 +1033,8 @@ function renderTools() {
       <td><select data-f="type" ${ro}>${types.map((x) => `<option ${x === t.type ? 'selected' : ''}>${x}</option>`).join('')}</select></td>
       <td>${size}</td><td>${extra}</td>
       <td><input data-f="name" value="${escapeHtml(t.name || '')}" ${ro}></td>
-      <td>${fromProg ? '<span class="src">program</span>' : `${isReg ? '<span class="src reg" title="From the CncSimulator5 register">reg</span> ' : ''}<button class="link" data-del="${n}" title="Delete">✕</button>`}</td></tr>`);
+      <td>${fromProg ? '<span class="src">program</span>' : `${isReg ? '<span class="src reg" title="From the CncSimulator5 register">reg</span> ' : ''}<button class="link" data-del="${n}" title="Delete">✕</button>`}</td>
+      ${it2() ? wearCell(m, n) : ''}</tr>`);
   }
   $('#toolTable').innerHTML = `<table class="tools"><thead><tr><th></th><th>T</th><th>Type</th><th>${m === 'lathe' ? 'R / W / Ø' : 'Ø'}</th><th>${m === 'lathe' ? '° / H' : 'Flute'}</th><th>Name</th><th></th></tr></thead><tbody>${rows.join('')}</tbody></table>`;
 }
@@ -1111,6 +1132,21 @@ $('#toolTable').addEventListener('change', (e) => {
   }
   lib[n] = t;
   store.set(`lib.${state.machine}`, lib);
+  simulate({ time: 'keep' });
+});
+// a wear value: machine state by offset number, saved to wear.<machine> (never through the tool library)
+$('#toolTable').addEventListener('change', (e) => {
+  const k = e.target.dataset.w;
+  const tr = e.target.closest('tr[data-n]');
+  if (!k || !tr) return;
+  const m = state.machine, n = Number(tr.dataset.n);
+  const raw = e.target.value.trim();
+  const v = raw === '' ? 0 : Number(raw);
+  if (!Number.isFinite(v)) { toast('Wear: enter a number in mm'); renderTools(); return; }
+  const entry = { ...(state.wear[m][n] || {}) };
+  if (Math.abs(v) > 1e-9) entry[k] = v; else delete entry[k];
+  if (Object.keys(entry).length) state.wear[m][n] = entry; else delete state.wear[m][n];
+  store.set(`wear.${m}`, state.wear[m]);
   simulate({ time: 'keep' });
 });
 $('#toolTable').addEventListener('click', (e) => {
@@ -1532,9 +1568,24 @@ function toolLibraryText(m) {
   const o = [info
     ? `${m === 'lathe' ? 'Lathe' : 'Mill'} tool library — imported from the user's CncSimulator5 register (${info.source}). These are the real tools with real insert/holder geometry; use these numbers and respect their limits (the simulator reports holder collisions):`
     : `${m === 'lathe' ? 'Lathe' : 'Mill'} tool library (built-in defaults; use these numbers when they fit):`];
-  for (const n of Object.keys(lib).sort((a, b) => a - b)) o.push(`  ${describeTool(normalizeTool(lib[n], m), m, { detail: true })}`);
+  for (const n of Object.keys(lib).sort((a, b) => a - b)) o.push(`  ${describeTool(normalizeTool(lib[n], m), m, { detail: true })}${wearText(m, n)}`);
+  if (it2()) {
+    // wear on an offset number that is not a library tool (a program's own tool, or a spare offset)
+    const extra = Object.keys(state.wear[m]).filter((n) => !lib[n] && wearText(m, n)).sort((a, b) => a - b);
+    for (const n of extra) o.push(`  Offset ${n} (not a library tool):${wearText(m, n)}`);
+  }
   return o.join('\n');
 }
+
+// Iteration 2: " wear D-0.02" / " wear X-0.04 Z0" for an offset with wear set, '' otherwise
+function wearText(m, n) {
+  if (!it2()) return '';
+  const e = state.wear[m][n];
+  const v = (k) => (e && Number.isFinite(e[k]) && Math.abs(e[k]) > 1e-9 ? e[k] : 0);
+  if (m === 'lathe') return v('x') || v('z') ? ` wear X${fmtWear(v('x'))} Z${fmtWear(v('z'))}` : '';
+  return v('d') ? ` wear D${fmtWear(v('d'))}` : '';
+}
+function anyWear() { return ['mill', 'lathe'].some((m) => Object.keys(state.wear[m]).some((n) => wearText(m, n))); }
 
 function buildContext() {
   syncEditorToOp();
@@ -1555,6 +1606,7 @@ function buildContext() {
   o.push(`Machine${multi ? ` for ${names[state.active]}` : ''}: ${MACHINE_TEXT[m]()}`);
   const machines = new Set([m, ...state.ops.map((op) => op.machine)]);
   for (const mm of [m, ...[...machines].filter((x) => x !== m)]) o.push(toolLibraryText(mm));
+  if (it2() && anyWear()) o.push('Wear offsets are machine state: they move the cut, not the program.');
   if (state.subprograms.length) o.push(`Loaded subprogram files: ${state.subprograms.map((s) => s.name).join(', ')}`);
   if (state.target) {
     o.push('<target_model>');
@@ -1583,7 +1635,7 @@ function buildContext() {
   const r = state.result;
   if (r && Object.keys(r.programTools).length) {
     o.push(`Tools defined in the ${multi ? 'active' : 'current'} program (override the library):`);
-    for (const n of Object.keys(r.programTools)) o.push(`  ${describeTool(r.tools[n], m, { detail: true })}`);
+    for (const n of Object.keys(r.programTools)) o.push(`  ${describeTool(r.tools[n], m, { detail: true })}${wearText(m, n)}`);
   }
   if (text.trim()) {
     const lines = text.split('\n');

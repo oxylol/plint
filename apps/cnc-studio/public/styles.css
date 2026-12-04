@@ -355,6 +355,11 @@ body.it2 table.tools td:nth-child(6) input { width: 100%; font-weight: 600; colo
 body.it2 table.tools td:nth-child(7) { grid-column: 6; grid-row: 1; text-align: right; }
 body.it2 table.tools td:nth-child(2), body.it2 table.tools td:nth-child(3), body.it2 table.tools td:nth-child(4), body.it2 table.tools td:nth-child(5) { grid-row: 2; }
 body.it2 table.tools input[type="number"] { width: 100%; }
+/* wear offsets: a third line under the sizes (the side pane is too narrow beside them); a value that is not zero stands out */
+body.it2 table.tools td.wear { grid-column: 2 / -1; grid-row: 3; display: flex; flex-wrap: wrap; justify-content: flex-start; gap: 3px 12px; }
+table.tools td.wear label { display: inline-flex; align-items: center; gap: 4px; font-size: 10.5px; color: var(--text-3); white-space: nowrap; }
+body.it2 table.tools td.wear input[type="number"] { width: 56px; }
+table.tools td.wear input.nz { color: var(--warn); border-color: rgba(242,193,78,.55); background: rgba(242,193,78,.08); font-weight: 600; }
 /* issue message under its line (gutter click) */
 .cm-issue-widget { margin: 2px 0 4px 8px; padding: 4px 8px; border-radius: 5px; font: 11.5px/1.4 var(--sans); white-space: normal; color: var(--text); background: rgba(108,180,255,.1); border-left: 3px solid var(--info); cursor: pointer; }
 .cm-issue-widget.error { background: rgba(255,107,107,.1); border-left-color: var(--err); }

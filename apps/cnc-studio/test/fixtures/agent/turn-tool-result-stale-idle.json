@@ -1,0 +1,254 @@
+[
+  {
+    "id": "sevt_01Gsfz93Vwn6v5BMK2PUfoi7",
+    "processed_at": "2026-12-04T21:53:46.865066Z",
+    "type": "session.status_running"
+  },
+  {
+    "agent_name": "CNC Studio (test)",
+    "id": "sevt_01XMBUDLmXNwjkwb8Ksxs9dC",
+    "processed_at": "2026-12-04T21:53:46.865067Z",
+    "session_thread_id": "sthr_01TmdUjMNCAbaWEuf1MVw68Z",
+    "type": "session.thread_status_running"
+  },
+  {
+    "agent_name": "CNC Studio (test)",
+    "id": "sevt_017rzj1GJAJPb3Zmbv53HitQ",
+    "processed_at": "2026-12-04T21:53:46.961778Z",
+    "session_thread_id": "sthr_01TmdUjMNCAbaWEuf1MVw68Z",
+    "stop_details": null,
+    "stop_reason": {
+      "event_ids": [
+        "sevt_019KdwwFyagekL3QQTADQE9Q"
+      ],
+      "type": "requires_action"
+    },
+    "type": "session.thread_status_idle"
+  },
+  {
+    "budget": {
+      "max_list_cost": {
+        "amount": "100",
+        "currency": "USD"
+      },
+      "type": "limit"
+    },
+    "id": "sevt_018GpkXiQMgR7aRTrYmtVCTk",
+    "processed_at": "2026-12-04T21:53:46.961779Z",
+    "type": "session.usage",
+    "usage": {
+      "active_seconds": 22.333,
+      "cache_creation": {
+        "ephemeral_1h_input_tokens": 0,
+        "ephemeral_5m_input_tokens": 13062
+      },
+      "cache_read_input_tokens": 77044,
+      "input_tokens": 153,
+      "list_cost": {
+        "amount": "0",
+        "currency": "USD"
+      },
+      "output_tokens": 3188,
+      "server_tool_use": {
+        "web_fetch_requests": 0,
+        "web_search_requests": 0
+      }
+    }
+  },
+  {
+    "id": "sevt_01CJy4jR5YBkCFtWoryWsqAn",
+    "processed_at": "2026-12-04T21:53:46.961780Z",
+    "stop_details": null,
+    "stop_reason": {
+      "event_ids": [
+        "sevt_019KdwwFyagekL3QQTADQE9Q"
+      ],
+      "type": "requires_action"
+    },
+    "type": "session.status_idle"
+  },
+  {
+    "content": [
+      {
+        "text": "Simulation OK: 0 errors, 0 warnings, cycle time 0:44.",
+        "type": "text"
+      }
+    ],
+    "custom_tool_use_id": "sevt_019KdwwFyagekL3QQTADQE9Q",
+    "id": "sevt_01AC9GFzBcqrQNX2LoiwVwz1",
+    "is_error": false,
+    "processed_at": "2026-12-04T21:53:47.088110Z",
+    "type": "user.custom_tool_result"
+  },
+  {
+    "id": "sevt_013Ya3ikJ5QyuXdc1Vd1ekq7",
+    "processed_at": "2026-12-04T21:53:47.133500Z",
+    "type": "session.status_running"
+  },
+  {
+    "agent_name": "CNC Studio (test)",
+    "id": "sevt_01SjgPJT1x8ZJpckpdW9Ju88",
+    "processed_at": "2026-12-04T21:53:47.133501Z",
+    "session_thread_id": "sthr_01TmdUjMNCAbaWEuf1MVw68Z",
+    "type": "session.thread_status_running"
+  },
+  {
+    "id": "sevt_01L84CsYc6frxKgyahJkhae9",
+    "processed_at": "2026-12-04T21:53:47.276207Z",
+    "type": "span.model_request_start"
+  },
+  {
+    "event": {
+      "id": "sevt_01Jnsb1EQDdf3vEPhLoRGC1x",
+      "type": "agent.message"
+    },
+    "type": "event_start"
+  },
+  {
+    "delta": {
+      "content": {
+        "text": "The",
+        "type": "text"
+      },
+      "index": 0,
+      "type": "content_delta"
+    },
+    "event_id": "sevt_01Jnsb1EQDdf3vEPhLoRGC1x",
+    "type": "event_delta"
+  },
+  {
+    "delta": {
+      "content": {
+        "text": " simulation ",
+        "type": "text"
+      },
+      "index": 0,
+      "type": "content_delta"
+    },
+    "event_id": "sevt_01Jnsb1EQDdf3vEPhLoRGC1x",
+    "type": "event_delta"
+  },
+  {
+    "delta": {
+      "content": {
+        "text": "ran with ",
+        "type": "text"
+      },
+      "index": 0,
+      "type": "content_delta"
+    },
+    "event_id": "sevt_01Jnsb1EQDdf3vEPhLoRGC1x",
+    "type": "event_delta"
+  },
+  {
+    "delta": {
+      "content": {
+        "text": "0 errors and 0 warnings, and the cutter now runs 10 mm off the centre line in Y (passes at Y ±10). The c",
+        "type": "text"
+      },
+      "index": 0,
+      "type": "content_delta"
+    },
+    "event_id": "sevt_01Jnsb1EQDdf3vEPhLoRGC1x",
+    "type": "event_delta"
+  },
+  {
+    "delta": {
+      "content": {
+        "text": "ycle time is 0",
+        "type": "text"
+      },
+      "index": 0,
+      "type": "content_delta"
+    },
+    "event_id": "sevt_01Jnsb1EQDdf3vEPhLoRGC1x",
+    "type": "event_delta"
+  },
+  {
+    "delta": {
+      "content": {
+        "text": ":44.",
+        "type": "text"
+      },
+      "index": 0,
+      "type": "content_delta"
+    },
+    "event_id": "sevt_01Jnsb1EQDdf3vEPhLoRGC1x",
+    "type": "event_delta"
+  },
+  {
+    "content": [
+      {
+        "text": "The simulation ran with 0 errors and 0 warnings, and the cutter now runs 10 mm off the centre line in Y (passes at Y ±10). The cycle time is 0:44.",
+        "type": "text"
+      }
+    ],
+    "id": "sevt_01Jnsb1EQDdf3vEPhLoRGC1x",
+    "processed_at": "2026-12-04T21:53:48.368281Z",
+    "type": "agent.message"
+  },
+  {
+    "id": "sevt_015m9DRr5exTMMrSVFfZgoja",
+    "is_error": false,
+    "model_request_start_id": "sevt_01L84CsYc6frxKgyahJkhae9",
+    "model_usage": {
+      "cache_creation_input_tokens": 393,
+      "cache_read_input_tokens": 13062,
+      "input_tokens": 2,
+      "output_tokens": 64,
+      "speed": "standard"
+    },
+    "processed_at": "2026-12-04T21:53:48.368282Z",
+    "type": "span.model_request_end"
+  },
+  {
+    "agent_name": "CNC Studio (test)",
+    "id": "sevt_01JesEc7s9L7kb4N8d1j3XiT",
+    "processed_at": "2026-12-04T21:53:48.474980Z",
+    "session_thread_id": "sthr_01TmdUjMNCAbaWEuf1MVw68Z",
+    "stop_details": null,
+    "stop_reason": {
+      "type": "end_turn"
+    },
+    "type": "session.thread_status_idle"
+  },
+  {
+    "budget": {
+      "max_list_cost": {
+        "amount": "100",
+        "currency": "USD"
+      },
+      "type": "limit"
+    },
+    "id": "sevt_01FqEHq9jZTP61H5XUWdAsF7",
+    "processed_at": "2026-12-04T21:53:48.474981Z",
+    "type": "session.usage",
+    "usage": {
+      "active_seconds": 23.784,
+      "cache_creation": {
+        "ephemeral_1h_input_tokens": 0,
+        "ephemeral_5m_input_tokens": 13455
+      },
+      "cache_read_input_tokens": 90106,
+      "input_tokens": 155,
+      "list_cost": {
+        "amount": "0",
+        "currency": "USD"
+      },
+      "output_tokens": 3252,
+      "server_tool_use": {
+        "web_fetch_requests": 0,
+        "web_search_requests": 0
+      }
+    }
+  },
+  {
+    "id": "sevt_01Q6XTeFnsc7BhEQvmcFp4jP",
+    "processed_at": "2026-12-04T21:53:48.474982Z",
+    "stop_details": null,
+    "stop_reason": {
+      "type": "end_turn"
+    },
+    "type": "session.status_idle"
+  }
+]

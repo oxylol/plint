@@ -29,6 +29,19 @@ const ARG_VARS = { A: 1, B: 2, C: 3, I: 4, J: 5, K: 6, D: 7, E: 8, F: 9, H: 11, 
 
 class StopProgram extends Error {}
 
+// wear offsets (Iteration 2), keyed by offset number: mill { d: radius wear }, lathe { x: diameter wear, z }
+// (mm). Each run starts from its own copy of the table, so the caller's object is never changed.
+function copyWear(table) {
+  const out = {};
+  for (const [k, e] of Object.entries(table || {})) {
+    if (!e || typeof e !== 'object') continue;
+    const c = {};
+    for (const a of ['d', 'x', 'z']) if (e[a] !== undefined && e[a] !== null && e[a] !== '' && Number.isFinite(Number(e[a]))) c[a] = Number(e[a]);
+    out[k] = c;
+  }
+  return out;
+}
+
 export function interpret(source, opts = {}) {
   const machine = opts.machine === 'lathe' ? 'lathe' : 'mill';
   const first = new Interpreter(source, { ...opts, machine });
@@ -108,6 +121,14 @@ class Interpreter {
     }
     this.usedHome = false;
     this.home = this.computeHome();
+
+    // wear offsets: only when the caller passes a table (Iteration 2); without one nothing below applies
+    this.wearOn = opts.wear !== undefined;
+    this.wear = this.wearOn ? copyWear(opts.wear) : {};
+    this.wearInitial = this.wearOn ? copyWear(opts.wear) : undefined;
+    this.wearOffset = 0;                                     // lathe: the active offset (T0101 → 1)
+    this.wearShift = this.wearOn && this.lathe ? [0, 0, 0] : null; // lathe: where that offset's wear moves the tool
+    this.compRadiusActive = null;                            // mill: the radius comp started with
 
     // machine state
     this.pos = this.lathe ? [this.home[0], 0, this.home[2]] : this.home.slice();
@@ -245,6 +266,7 @@ class Interpreter {
       lineMap,
       probes: this.probes,
       probeCycles: this.probeCycles,
+      ...(this.wearOn ? { wear: this.wearInitial } : {}),
       totalTime: this.time,
       home: this.home,
       stats: {
@@ -332,6 +354,16 @@ class Interpreter {
   updateOrigin() {
     const o = this.offsets[this.wcs] || [0, 0, 0];
     this.origin = [o[0] + this.g52[0] + this.g92[0], o[1] + this.g52[1] + this.g92[1], o[2] + this.g52[2] + this.g92[2]];
+    // lathe tool wear (Iteration 2): the active offset's X/Z wear moves the tool for every move and cycle
+    if (this.wearShift) { this.origin[0] += this.wearShift[0]; this.origin[2] += this.wearShift[2]; }
+  }
+
+  // lathe: make offset n's wear the active one (applies from the next move)
+  setLatheWear(n) {
+    this.wearOffset = n;
+    const e = this.wear[n] || {};
+    this.wearShift = [(e.x || 0) * this.xScale, 0, e.z || 0];
+    this.updateOrigin();
   }
 
   // target in program coordinates from axis words
@@ -576,7 +608,10 @@ class Interpreter {
     }
     if (w.S !== undefined && this.css && !this.lathe) this.cssSpeed = w.S;
     if (w.T !== undefined) this.selectTool(w.T, M.includes(6));
-    if (w.D !== undefined && compCmd === null && this.compSide) this.compD = w.D;
+    if (w.D !== undefined && compCmd === null && this.compSide) {
+      this.compD = w.D;
+      if (this.wearOn && !this.lathe) this.noteCompRadiusChange(b, `D${w.D}`);
+    }
     this.rotTarget = null;
     if (this.lathe && (w.A !== undefined || w.B !== undefined || w.C !== undefined)) {
       if (!(w.C !== undefined && cycleCmd)) this.warnOnceGlobal('rot', 'warning', 'A/B/C words are ignored on the lathe (no live tooling / C axis in the simulation)', b);
@@ -690,9 +725,11 @@ class Interpreter {
   selectTool(T, withM6) {
     let n = Math.round(T);
     if (this.lathe) {
-      if (n >= 100) n = Math.floor(n / 100);
+      let offset = n; // T1 without offset digits: offset = tool
+      if (n >= 100) { offset = n % 100; n = Math.floor(n / 100); }
       this.pendingTool = n;
       if (n !== 0) this.toolChange();
+      if (this.wearOn) this.setLatheWear(offset); // T0101 → wear 1, T0100 → none
       return;
     }
     this.pendingTool = n;
@@ -717,7 +754,17 @@ class Interpreter {
     const d = this.compD || this.tool;
     const t = this.tools[d] || this.tools[this.tool];
     if (!t) return 0;
-    return this.lathe ? t.noseRadius || 0 : (t.diameter || 0) / 2;
+    if (this.lathe) return t.noseRadius || 0;
+    // mill (Iteration 2): radius = the tool's + offset D's wear
+    const wear = this.wearOn ? this.wear[d]?.d || 0 : 0;
+    return (t.diameter || 0) / 2 + wear;
+  }
+
+  // mill, comp active: a new D or D wear only counts from the next G41/G42 (as the radius always has)
+  noteCompRadiusChange(b, what) {
+    if (!this.compSide || this.compRadiusActive === null) return;
+    if (Math.abs(this.compRadius() - this.compRadiusActive) < 1e-9) return;
+    this.msg('info', `${what} while cutter compensation is active: the new radius takes effect at the next G41/G42`, b.line, b.file, this.curCallLine);
   }
 
   // ------------------------------------------------------------------ mill motion
@@ -753,6 +800,7 @@ class Interpreter {
       if (pc !== 0 && !this.compSide) {
         this.compSide = pc;
         opt.start = true; opt.side = pc; opt.radius = this.compRadius(); opt.plane = this.plane;
+        this.compRadiusActive = opt.radius;
         if (this.lathe ? this.plane !== 18 : this.plane !== 17) this.msg('warning', 'Cutter compensation is only simulated in the G17 (mill) / G18 (lathe) plane', this.curBlock.line, this.curBlock.file, this.curCallLine);
         if (!opt.radius) this.msg('warning', `Cutter compensation with zero radius (check D${this.compD || this.tool})`, this.curBlock.line, this.curBlock.file, this.curCallLine);
       } else if (pc === 0 && this.compSide) {
@@ -761,6 +809,7 @@ class Interpreter {
       } else if (pc !== 0 && this.compSide && pc !== this.compSide) {
         this.compSide = pc;
         opt.side = pc; opt.radius = this.compRadius();
+        this.compRadiusActive = opt.radius;
       }
     }
     return opt;
@@ -1187,6 +1236,7 @@ class Interpreter {
   }
 
   g10(w, b) {
+    if (this.wearOn && this.g10Wear(w, b)) return;
     const L = w.L ?? 2;
     if (L !== 2 && L !== 20) { this.msg('info', `G10 L${L} ignored`, b.line, b.file, this.curCallLine); return; }
     const p = Math.round(w.P ?? 1);
@@ -1198,6 +1248,40 @@ class Interpreter {
     if (w.Y !== undefined) o[1] = w.Y * u;
     if (w.Z !== undefined) o[2] = w.Z * u;
     this.updateOrigin();
+  }
+
+  // Iteration 2 tool offsets. Mill: G10 L13 P(D) R(radius wear; G91 adds), L11 / L10 / L12 noted.
+  // Lathe: G10 P(offset) X/U(diameter wear; U adds) Z/W(W adds) with no L; P10001… is geometry.
+  // Returns false when the block is not a tool offset (work offsets go on as before).
+  g10Wear(w, b) {
+    const u = this.units;
+    const info = (text) => this.msg('info', text, b.line, b.file, this.curCallLine);
+    if (!this.lathe) {
+      const L = w.L;
+      if (L === 13) {
+        if (w.P === undefined || w.R === undefined) { this.msg('warning', 'G10 L13 needs P (the D number) and R (the radius wear)', b.line, b.file, this.curCallLine); return true; }
+        const p = Math.round(w.P);
+        const e = (this.wear[p] ||= {});
+        e.d = this.abs ? w.R * u : (e.d || 0) + w.R * u;
+        this.noteCompRadiusChange(b, `G10 L13 P${p}`);
+        return true;
+      }
+      if (L === 11) { info('G10 L11 (H length wear) is not simulated: positions are always the tool tip'); return true; }
+      if (L === 10 || L === 12) { info(`G10 L${L} (tool geometry) is not simulated: geometry comes from the tool table`); return true; }
+      return false;
+    }
+    if (w.L !== undefined || w.P === undefined) return false;
+    const p = Math.round(w.P);
+    if (p <= 0) return false;
+    if (p >= 10000) { info(`G10 P${p} (tool geometry) is not simulated: geometry comes from the tool table`); return true; }
+    const e = (this.wear[p] ||= {});
+    if (w.X !== undefined) e.x = w.X * u;
+    if (w.U !== undefined) e.x = (e.x || 0) + w.U * u;
+    if (w.Z !== undefined) e.z = w.Z * u;
+    if (w.W !== undefined) e.z = (e.z || 0) + w.W * u;
+    if (w.R !== undefined) info('G10 R (nose radius wear) is not simulated');
+    if (p === this.wearOffset) this.setLatheWear(p);
+    return true;
   }
 
   // ------------------------------------------------------------------ subprograms

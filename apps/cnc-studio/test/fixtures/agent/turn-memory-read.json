@@ -1,0 +1,621 @@
+[
+  {
+    "id": "sevt_012CkHTsbYKJzqZK2kUwGFcf",
+    "processed_at": "2026-12-04T21:52:05.360075Z",
+    "type": "session.status_running"
+  },
+  {
+    "agent_name": "CNC Studio (test)",
+    "id": "sevt_01WCaoANjBCPbbkC8wQRJSrW",
+    "processed_at": "2026-12-04T21:52:05.360076Z",
+    "session_thread_id": "sthr_01TmdUjMNCAbaWEuf1MVw68Z",
+    "type": "session.thread_status_running"
+  },
+  {
+    "content": [
+      {
+        "text": "Read the INDEX.md of the shop book, then the face-milling file it lists, and tell me the face-milling rule in one sentence.",
+        "type": "text"
+      }
+    ],
+    "id": "sevt_01QjnFTsNLgovDg6SJM7PuhQ",
+    "processed_at": "2026-12-04T21:52:05.421659Z",
+    "type": "user.message"
+  },
+  {
+    "id": "sevt_01AXqrVvmSGZdT8bi4FXYwo5",
+    "processed_at": "2026-12-04T21:52:05.421660Z",
+    "type": "span.model_request_start"
+  },
+  {
+    "id": "sevt_01YY9UxkbRXsqRD8catJaVWh",
+    "is_error": false,
+    "model_request_start_id": "sevt_01AXqrVvmSGZdT8bi4FXYwo5",
+    "model_usage": {
+      "cache_creation_input_tokens": 7789,
+      "cache_read_input_tokens": 0,
+      "input_tokens": 4,
+      "output_tokens": 100,
+      "speed": "standard"
+    },
+    "processed_at": "2026-12-04T21:52:06.345764Z",
+    "type": "span.model_request_end"
+  },
+  {
+    "evaluated_permission": "allow",
+    "evaluation": {
+      "type": "always_allow"
+    },
+    "id": "sevt_018wHk8aFA76hEf2TYndX7uD",
+    "input": {
+      "file_path": "/mnt/memory/cnc-studio-shop-book-test/INDEX.md"
+    },
+    "name": "read",
+    "processed_at": "2026-12-04T21:52:06.424450Z",
+    "type": "agent.tool_use"
+  },
+  {
+    "content": [
+      {
+        "text": "cat: /mnt/memory/cnc-studio-shop-book-test/INDEX.md: No such file or directory\n",
+        "type": "text"
+      }
+    ],
+    "id": "sevt_019fZPQLAPKeWg4F85mqNSoC",
+    "is_error": true,
+    "processed_at": "2026-12-04T21:52:06.712312Z",
+    "tool_use_id": "sevt_018wHk8aFA76hEf2TYndX7uD",
+    "type": "agent.tool_result"
+  },
+  {
+    "id": "sevt_01GF7ifszr6gYogbWBD5ggki",
+    "processed_at": "2026-12-04T21:52:06.758553Z",
+    "type": "span.model_request_start"
+  },
+  {
+    "event": {
+      "id": "sevt_01QmS2JY14GXsFFcaLmVCbbu",
+      "type": "agent.thinking"
+    },
+    "type": "event_start"
+  },
+  {
+    "id": "sevt_01QmS2JY14GXsFFcaLmVCbbu",
+    "processed_at": "2026-12-04T21:52:07.447Z",
+    "type": "agent.thinking"
+  },
+  {
+    "event": {
+      "id": "sevt_01PYXhXzVhkLCHiYSGZtG8if",
+      "type": "agent.message"
+    },
+    "type": "event_start"
+  },
+  {
+    "delta": {
+      "content": {
+        "text": "The",
+        "type": "text"
+      },
+      "index": 0,
+      "type": "content_delta"
+    },
+    "event_id": "sevt_01PYXhXzVhkLCHiYSGZtG8if",
+    "type": "event_delta"
+  },
+  {
+    "delta": {
+      "content": {
+        "text": " path from",
+        "type": "text"
+      },
+      "index": 0,
+      "type": "content_delta"
+    },
+    "event_id": "sevt_01PYXhXzVhkLCHiYSGZtG8if",
+    "type": "event_delta"
+  },
+  {
+    "delta": {
+      "content": {
+        "text": " the system note isn't there, so I'll list the memory mount to find the shop book.",
+        "type": "text"
+      },
+      "index": 0,
+      "type": "content_delta"
+    },
+    "event_id": "sevt_01PYXhXzVhkLCHiYSGZtG8if",
+    "type": "event_delta"
+  },
+  {
+    "content": [
+      {
+        "text": "The path from the system note isn't there, so I'll list the memory mount to find the shop book.",
+        "type": "text"
+      }
+    ],
+    "id": "sevt_01PYXhXzVhkLCHiYSGZtG8if",
+    "processed_at": "2026-12-04T21:52:07.986556Z",
+    "type": "agent.message"
+  },
+  {
+    "id": "sevt_01BHJeBshHX7kFYtJox5xiFu",
+    "is_error": false,
+    "model_request_start_id": "sevt_01GF7ifszr6gYogbWBD5ggki",
+    "model_usage": {
+      "cache_creation_input_tokens": 351,
+      "cache_read_input_tokens": 7789,
+      "input_tokens": 2,
+      "output_tokens": 204,
+      "speed": "standard"
+    },
+    "processed_at": "2026-12-04T21:52:07.986558Z",
+    "type": "span.model_request_end"
+  },
+  {
+    "evaluated_permission": "allow",
+    "evaluation": {
+      "type": "always_allow"
+    },
+    "id": "sevt_01JvysBayvdKHFCgVKi2pjWa",
+    "input": {
+      "path": "/mnt/memory",
+      "pattern": "**/*"
+    },
+    "name": "glob",
+    "processed_at": "2026-12-04T21:52:08.072871Z",
+    "type": "agent.tool_use"
+  },
+  {
+    "content": [
+      {
+        "text": "/mnt/memory/cnc-studio-shop-book-test/spike/face-milling.md\n/mnt/memory/cnc-studio-shop-book-test/spike/INDEX.md",
+        "type": "text"
+      }
+    ],
+    "id": "sevt_01NPW536G2nmf8eSEt4DMNUW",
+    "is_error": false,
+    "processed_at": "2026-12-04T21:52:08.299230Z",
+    "tool_use_id": "sevt_01JvysBayvdKHFCgVKi2pjWa",
+    "type": "agent.tool_result"
+  },
+  {
+    "evaluated_permission": "allow",
+    "evaluation": {
+      "type": "always_allow"
+    },
+    "id": "sevt_01SVFhGvWcT6PaaHGkTmvRGW",
+    "input": {
+      "-i": true,
+      "output_mode": "files_with_matches",
+      "path": "/mnt/memory",
+      "pattern": "face"
+    },
+    "name": "grep",
+    "processed_at": "2026-12-04T21:52:08.299232Z",
+    "type": "agent.tool_use"
+  },
+  {
+    "content": [
+      {
+        "text": "/mnt/memory/cnc-studio-shop-book-test/spike/INDEX.md\n/mnt/memory/cnc-studio-shop-book-test/spike/face-milling.md",
+        "type": "text"
+      }
+    ],
+    "id": "sevt_018t9Wyq9kgQ5vSYEM3aBpPR",
+    "is_error": false,
+    "processed_at": "2026-12-04T21:52:08.511648Z",
+    "tool_use_id": "sevt_01SVFhGvWcT6PaaHGkTmvRGW",
+    "type": "agent.tool_result"
+  },
+  {
+    "id": "sevt_011tTFn2qd1K7otQqjjWrbUF",
+    "processed_at": "2026-12-04T21:52:08.569187Z",
+    "type": "span.model_request_start"
+  },
+  {
+    "id": "sevt_01U387S7wvKjP3QYG4B69Jfs",
+    "is_error": false,
+    "model_request_start_id": "sevt_011tTFn2qd1K7otQqjjWrbUF",
+    "model_usage": {
+      "cache_creation_input_tokens": 380,
+      "cache_read_input_tokens": 8140,
+      "input_tokens": 2,
+      "output_tokens": 179,
+      "speed": "standard"
+    },
+    "processed_at": "2026-12-04T21:52:09.481285Z",
+    "type": "span.model_request_end"
+  },
+  {
+    "evaluated_permission": "allow",
+    "evaluation": {
+      "type": "always_allow"
+    },
+    "id": "sevt_01WLNU6qY6NbeApN6zu1UAkt",
+    "input": {
+      "file_path": "/mnt/memory/cnc-studio-shop-book-test/spike/INDEX.md"
+    },
+    "name": "read",
+    "processed_at": "2026-12-04T21:52:09.559581Z",
+    "type": "agent.tool_use"
+  },
+  {
+    "content": [
+      {
+        "text": "1\t# Shop book (spike copy)\n2\t\n3\t- `face-milling.md`: where to put a face mill on the part, and why.\n",
+        "type": "text"
+      }
+    ],
+    "id": "sevt_01YPnzbg8z9zECQxRK9tNRV7",
+    "is_error": false,
+    "processed_at": "2026-12-04T21:52:09.736344Z",
+    "tool_use_id": "sevt_01WLNU6qY6NbeApN6zu1UAkt",
+    "type": "agent.tool_result"
+  },
+  {
+    "evaluated_permission": "allow",
+    "evaluation": {
+      "type": "always_allow"
+    },
+    "id": "sevt_01UUaBNNJiDtF8xgyeou9ePN",
+    "input": {
+      "file_path": "/mnt/memory/cnc-studio-shop-book-test/spike/face-milling.md"
+    },
+    "name": "read",
+    "processed_at": "2026-12-04T21:52:09.736346Z",
+    "type": "agent.tool_use"
+  },
+  {
+    "content": [
+      {
+        "text": "1\t# Face milling\n2\t\n3\t## Do not centre the face mill on the part\n4\t\n5\t- **Rule:** Never run a face mill along the dead centre of the part; offset it so about two thirds of the cutter diameter is engaged.\n6\t- **Why:** Centred, each insert enters and leaves at the thinnest chip on both sides at once, which sets up chatter and poor finish.\n7\t- **In CNC Studio:** Put the cutter centre about 1/6 of its diameter off the part centre line in Y.\n8\t- **Source:** Filip\n",
+        "type": "text"
+      }
+    ],
+    "id": "sevt_01SNNQHEAGUoHa21KetFN2j9",
+    "is_error": false,
+    "processed_at": "2026-12-04T21:52:10.098049Z",
+    "tool_use_id": "sevt_01UUaBNNJiDtF8xgyeou9ePN",
+    "type": "agent.tool_result"
+  },
+  {
+    "id": "sevt_01Xna3RKB1NqMMy64N7gcdBZ",
+    "processed_at": "2026-12-04T21:52:10.146027Z",
+    "type": "span.model_request_start"
+  },
+  {
+    "event": {
+      "id": "sevt_01NshFc72nVgvXEa3nQeJXMG",
+      "type": "agent.thinking"
+    },
+    "type": "event_start"
+  },
+  {
+    "id": "sevt_01NshFc72nVgvXEa3nQeJXMG",
+    "processed_at": "2026-12-04T21:52:10.683Z",
+    "type": "agent.thinking"
+  },
+  {
+    "event": {
+      "id": "sevt_01SWRwFCgXUZimN4HLWB2VGW",
+      "type": "agent.message"
+    },
+    "type": "event_start"
+  },
+  {
+    "delta": {
+      "content": {
+        "text": "The face",
+        "type": "text"
+      },
+      "index": 0,
+      "type": "content_delta"
+    },
+    "event_id": "sevt_01SWRwFCgXUZimN4HLWB2VGW",
+    "type": "event_delta"
+  },
+  {
+    "delta": {
+      "content": {
+        "text": "-milling rule is:",
+        "type": "text"
+      },
+      "index": 0,
+      "type": "content_delta"
+    },
+    "event_id": "sevt_01SWRwFCgXUZimN4HLWB2VGW",
+    "type": "event_delta"
+  },
+  {
+    "delta": {
+      "content": {
+        "text": " never run a face mill along the dead centre of the part; offset it so about two thirds of the cutter diame",
+        "type": "text"
+      },
+      "index": 0,
+      "type": "content_delta"
+    },
+    "event_id": "sevt_01SWRwFCgXUZimN4HLWB2VGW",
+    "type": "event_delta"
+  },
+  {
+    "delta": {
+      "content": {
+        "text": "ter is engaged, which in",
+        "type": "text"
+      },
+      "index": 0,
+      "type": "content_delta"
+    },
+    "event_id": "sevt_01SWRwFCgXUZimN4HLWB2VGW",
+    "type": "event_delta"
+  },
+  {
+    "delta": {
+      "content": {
+        "text": " CNC Studio means put",
+        "type": "text"
+      },
+      "index": 0,
+      "type": "content_delta"
+    },
+    "event_id": "sevt_01SWRwFCgXUZimN4HLWB2VGW",
+    "type": "event_delta"
+  },
+  {
+    "delta": {
+      "content": {
+        "text": "ting the cutter cent",
+        "type": "text"
+      },
+      "index": 0,
+      "type": "content_delta"
+    },
+    "event_id": "sevt_01SWRwFCgXUZimN4HLWB2VGW",
+    "type": "event_delta"
+  },
+  {
+    "delta": {
+      "content": {
+        "text": "re about 1/6 of",
+        "type": "text"
+      },
+      "index": 0,
+      "type": "content_delta"
+    },
+    "event_id": "sevt_01SWRwFCgXUZimN4HLWB2VGW",
+    "type": "event_delta"
+  },
+  {
+    "delta": {
+      "content": {
+        "text": " its diameter off the part cent",
+        "type": "text"
+      },
+      "index": 0,
+      "type": "content_delta"
+    },
+    "event_id": "sevt_01SWRwFCgXUZimN4HLWB2VGW",
+    "type": "event_delta"
+  },
+  {
+    "delta": {
+      "content": {
+        "text": "re line in Y.\n\nThe",
+        "type": "text"
+      },
+      "index": 0,
+      "type": "content_delta"
+    },
+    "event_id": "sevt_01SWRwFCgXUZimN4HLWB2VGW",
+    "type": "event_delta"
+  },
+  {
+    "delta": {
+      "content": {
+        "text": " shop book's",
+        "type": "text"
+      },
+      "index": 0,
+      "type": "content_delta"
+    },
+    "event_id": "sevt_01SWRwFCgXUZimN4HLWB2VGW",
+    "type": "event_delta"
+  },
+  {
+    "delta": {
+      "content": {
+        "text": " INDEX.md was not",
+        "type": "text"
+      },
+      "index": 0,
+      "type": "content_delta"
+    },
+    "event_id": "sevt_01SWRwFCgXUZimN4HLWB2VGW",
+    "type": "event_delta"
+  },
+  {
+    "delta": {
+      "content": {
+        "text": " at the path the system note g",
+        "type": "text"
+      },
+      "index": 0,
+      "type": "content_delta"
+    },
+    "event_id": "sevt_01SWRwFCgXUZimN4HLWB2VGW",
+    "type": "event_delta"
+  },
+  {
+    "delta": {
+      "content": {
+        "text": "ave.",
+        "type": "text"
+      },
+      "index": 0,
+      "type": "content_delta"
+    },
+    "event_id": "sevt_01SWRwFCgXUZimN4HLWB2VGW",
+    "type": "event_delta"
+  },
+  {
+    "delta": {
+      "content": {
+        "text": " I",
+        "type": "text"
+      },
+      "index": 0,
+      "type": "content_delta"
+    },
+    "event_id": "sevt_01SWRwFCgXUZimN4HLWB2VGW",
+    "type": "event_delta"
+  },
+  {
+    "delta": {
+      "content": {
+        "text": " found it at",
+        "type": "text"
+      },
+      "index": 0,
+      "type": "content_delta"
+    },
+    "event_id": "sevt_01SWRwFCgXUZimN4HLWB2VGW",
+    "type": "event_delta"
+  },
+  {
+    "delta": {
+      "content": {
+        "text": " `/mnt/memory",
+        "type": "text"
+      },
+      "index": 0,
+      "type": "content_delta"
+    },
+    "event_id": "sevt_01SWRwFCgXUZimN4HLWB2VGW",
+    "type": "event_delta"
+  },
+  {
+    "delta": {
+      "content": {
+        "text": "/cnc-studio-",
+        "type": "text"
+      },
+      "index": 0,
+      "type": "content_delta"
+    },
+    "event_id": "sevt_01SWRwFCgXUZimN4HLWB2VGW",
+    "type": "event_delta"
+  },
+  {
+    "delta": {
+      "content": {
+        "text": "shop-book-test/sp",
+        "type": "text"
+      },
+      "index": 0,
+      "type": "content_delta"
+    },
+    "event_id": "sevt_01SWRwFCgXUZimN4HLWB2VGW",
+    "type": "event_delta"
+  },
+  {
+    "delta": {
+      "content": {
+        "text": "ike/`",
+        "type": "text"
+      },
+      "index": 0,
+      "type": "content_delta"
+    },
+    "event_id": "sevt_01SWRwFCgXUZimN4HLWB2VGW",
+    "type": "event_delta"
+  },
+  {
+    "delta": {
+      "content": {
+        "text": ".",
+        "type": "text"
+      },
+      "index": 0,
+      "type": "content_delta"
+    },
+    "event_id": "sevt_01SWRwFCgXUZimN4HLWB2VGW",
+    "type": "event_delta"
+  },
+  {
+    "content": [
+      {
+        "text": "The face-milling rule is: never run a face mill along the dead centre of the part; offset it so about two thirds of the cutter diameter is engaged, which in CNC Studio means putting the cutter centre about 1/6 of its diameter off the part centre line in Y.\n\nThe shop book's INDEX.md was not at the path the system note gave. I found it at `/mnt/memory/cnc-studio-shop-book-test/spike/`.",
+        "type": "text"
+      }
+    ],
+    "id": "sevt_01SWRwFCgXUZimN4HLWB2VGW",
+    "processed_at": "2026-12-04T21:52:11.162015Z",
+    "type": "agent.message"
+  },
+  {
+    "id": "sevt_01FSVoQzezSJ5zykZ5ERg3nC",
+    "is_error": false,
+    "model_request_start_id": "sevt_01Xna3RKB1NqMMy64N7gcdBZ",
+    "model_usage": {
+      "cache_creation_input_tokens": 398,
+      "cache_read_input_tokens": 8520,
+      "input_tokens": 2,
+      "output_tokens": 166,
+      "speed": "standard"
+    },
+    "processed_at": "2026-12-04T21:52:11.162016Z",
+    "type": "span.model_request_end"
+  },
+  {
+    "agent_name": "CNC Studio (test)",
+    "id": "sevt_018hChzxm7YdQ1AmvW5Gk5GY",
+    "processed_at": "2026-12-04T21:52:11.275463Z",
+    "session_thread_id": "sthr_01TmdUjMNCAbaWEuf1MVw68Z",
+    "stop_details": null,
+    "stop_reason": {
+      "type": "end_turn"
+    },
+    "type": "session.thread_status_idle"
+  },
+  {
+    "budget": {
+      "max_list_cost": {
+        "amount": "100",
+        "currency": "USD"
+      },
+      "type": "limit"
+    },
+    "id": "sevt_01R82e1rDznrkXWJnZjpGQtC",
+    "processed_at": "2026-12-04T21:52:11.275464Z",
+    "type": "session.usage",
+    "usage": {
+      "active_seconds": 6.115,
+      "cache_creation": {
+        "ephemeral_1h_input_tokens": 0,
+        "ephemeral_5m_input_tokens": 8918
+      },
+      "cache_read_input_tokens": 24449,
+      "input_tokens": 10,
+      "list_cost": {
+        "amount": "0",
+        "currency": "USD"
+      },
+      "output_tokens": 649,
+      "server_tool_use": {
+        "web_fetch_requests": 0,
+        "web_search_requests": 0
+      }
+    }
+  },
+  {
+    "id": "sevt_014FFjLswrA6gDqorZjEZYwr",
+    "processed_at": "2026-12-04T21:52:11.275465Z",
+    "stop_details": null,
+    "stop_reason": {
+      "type": "end_turn"
+    },
+    "type": "session.status_idle"
+  }
+]

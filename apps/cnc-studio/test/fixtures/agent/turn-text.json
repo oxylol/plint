@@ -1,0 +1,424 @@
+[
+  {
+    "id": "sevt_01KexaMcu79GAuiJTTfWmntr",
+    "processed_at": "2026-12-04T21:52:12.466222Z",
+    "type": "session.status_running"
+  },
+  {
+    "agent_name": "CNC Studio (test)",
+    "id": "sevt_0169P9yrbywvhLyuhy9MibaG",
+    "processed_at": "2026-12-04T21:52:12.466223Z",
+    "session_thread_id": "sthr_01TmdUjMNCAbaWEuf1MVw68Z",
+    "type": "session.thread_status_running"
+  },
+  {
+    "content": [
+      {
+        "text": "In two sentences, what is climb milling? Do not read any files.",
+        "type": "text"
+      }
+    ],
+    "id": "sevt_01WxtWhqDYociDnzqPbNwKSe",
+    "processed_at": "2026-12-04T21:52:12.511819Z",
+    "type": "user.message"
+  },
+  {
+    "id": "sevt_01KcKpdLnmgvNtuh36g7Tmys",
+    "processed_at": "2026-12-04T21:52:12.511820Z",
+    "type": "span.model_request_start"
+  },
+  {
+    "event": {
+      "id": "sevt_01CiwcHDhn9V8HWqduPNAEM6",
+      "type": "agent.thinking"
+    },
+    "type": "event_start"
+  },
+  {
+    "id": "sevt_01CiwcHDhn9V8HWqduPNAEM6",
+    "processed_at": "2026-12-04T21:52:13.177Z",
+    "type": "agent.thinking"
+  },
+  {
+    "event": {
+      "id": "sevt_01EBK1mvsBfSdKzFWBHvekox",
+      "type": "agent.message"
+    },
+    "type": "event_start"
+  },
+  {
+    "delta": {
+      "content": {
+        "text": "Climb milling is",
+        "type": "text"
+      },
+      "index": 0,
+      "type": "content_delta"
+    },
+    "event_id": "sevt_01EBK1mvsBfSdKzFWBHvekox",
+    "type": "event_delta"
+  },
+  {
+    "delta": {
+      "content": {
+        "text": " when",
+        "type": "text"
+      },
+      "index": 0,
+      "type": "content_delta"
+    },
+    "event_id": "sevt_01EBK1mvsBfSdKzFWBHvekox",
+    "type": "event_delta"
+  },
+  {
+    "delta": {
+      "content": {
+        "text": " the cutter's rotation direction matches the fe",
+        "type": "text"
+      },
+      "index": 0,
+      "type": "content_delta"
+    },
+    "event_id": "sevt_01EBK1mvsBfSdKzFWBHvekox",
+    "type": "event_delta"
+  },
+  {
+    "delta": {
+      "content": {
+        "text": "ed direction, so each",
+        "type": "text"
+      },
+      "index": 0,
+      "type": "content_delta"
+    },
+    "event_id": "sevt_01EBK1mvsBfSdKzFWBHvekox",
+    "type": "event_delta"
+  },
+  {
+    "delta": {
+      "content": {
+        "text": " t",
+        "type": "text"
+      },
+      "index": 0,
+      "type": "content_delta"
+    },
+    "event_id": "sevt_01EBK1mvsBfSdKzFWBHvekox",
+    "type": "event_delta"
+  },
+  {
+    "delta": {
+      "content": {
+        "text": "ooth enters the",
+        "type": "text"
+      },
+      "index": 0,
+      "type": "content_delta"
+    },
+    "event_id": "sevt_01EBK1mvsBfSdKzFWBHvekox",
+    "type": "event_delta"
+  },
+  {
+    "delta": {
+      "content": {
+        "text": " material at its thickest chip",
+        "type": "text"
+      },
+      "index": 0,
+      "type": "content_delta"
+    },
+    "event_id": "sevt_01EBK1mvsBfSdKzFWBHvekox",
+    "type": "event_delta"
+  },
+  {
+    "delta": {
+      "content": {
+        "text": " and ex",
+        "type": "text"
+      },
+      "index": 0,
+      "type": "content_delta"
+    },
+    "event_id": "sevt_01EBK1mvsBfSdKzFWBHvekox",
+    "type": "event_delta"
+  },
+  {
+    "delta": {
+      "content": {
+        "text": "its at the thinnest.",
+        "type": "text"
+      },
+      "index": 0,
+      "type": "content_delta"
+    },
+    "event_id": "sevt_01EBK1mvsBfSdKzFWBHvekox",
+    "type": "event_delta"
+  },
+  {
+    "delta": {
+      "content": {
+        "text": " This",
+        "type": "text"
+      },
+      "index": 0,
+      "type": "content_delta"
+    },
+    "event_id": "sevt_01EBK1mvsBfSdKzFWBHvekox",
+    "type": "event_delta"
+  },
+  {
+    "delta": {
+      "content": {
+        "text": " gives a c",
+        "type": "text"
+      },
+      "index": 0,
+      "type": "content_delta"
+    },
+    "event_id": "sevt_01EBK1mvsBfSdKzFWBHvekox",
+    "type": "event_delta"
+  },
+  {
+    "delta": {
+      "content": {
+        "text": "leaner finish and l",
+        "type": "text"
+      },
+      "index": 0,
+      "type": "content_delta"
+    },
+    "event_id": "sevt_01EBK1mvsBfSdKzFWBHvekox",
+    "type": "event_delta"
+  },
+  {
+    "delta": {
+      "content": {
+        "text": "ower tool wear th",
+        "type": "text"
+      },
+      "index": 0,
+      "type": "content_delta"
+    },
+    "event_id": "sevt_01EBK1mvsBfSdKzFWBHvekox",
+    "type": "event_delta"
+  },
+  {
+    "delta": {
+      "content": {
+        "text": "an conventional mil",
+        "type": "text"
+      },
+      "index": 0,
+      "type": "content_delta"
+    },
+    "event_id": "sevt_01EBK1mvsBfSdKzFWBHvekox",
+    "type": "event_delta"
+  },
+  {
+    "delta": {
+      "content": {
+        "text": "ling, but it need",
+        "type": "text"
+      },
+      "index": 0,
+      "type": "content_delta"
+    },
+    "event_id": "sevt_01EBK1mvsBfSdKzFWBHvekox",
+    "type": "event_delta"
+  },
+  {
+    "delta": {
+      "content": {
+        "text": "s ",
+        "type": "text"
+      },
+      "index": 0,
+      "type": "content_delta"
+    },
+    "event_id": "sevt_01EBK1mvsBfSdKzFWBHvekox",
+    "type": "event_delta"
+  },
+  {
+    "delta": {
+      "content": {
+        "text": "a rigid mach",
+        "type": "text"
+      },
+      "index": 0,
+      "type": "content_delta"
+    },
+    "event_id": "sevt_01EBK1mvsBfSdKzFWBHvekox",
+    "type": "event_delta"
+  },
+  {
+    "delta": {
+      "content": {
+        "text": "ine with",
+        "type": "text"
+      },
+      "index": 0,
+      "type": "content_delta"
+    },
+    "event_id": "sevt_01EBK1mvsBfSdKzFWBHvekox",
+    "type": "event_delta"
+  },
+  {
+    "delta": {
+      "content": {
+        "text": " backlash remov",
+        "type": "text"
+      },
+      "index": 0,
+      "type": "content_delta"
+    },
+    "event_id": "sevt_01EBK1mvsBfSdKzFWBHvekox",
+    "type": "event_delta"
+  },
+  {
+    "delta": {
+      "content": {
+        "text": "ed,",
+        "type": "text"
+      },
+      "index": 0,
+      "type": "content_delta"
+    },
+    "event_id": "sevt_01EBK1mvsBfSdKzFWBHvekox",
+    "type": "event_delta"
+  },
+  {
+    "delta": {
+      "content": {
+        "text": " since the",
+        "type": "text"
+      },
+      "index": 0,
+      "type": "content_delta"
+    },
+    "event_id": "sevt_01EBK1mvsBfSdKzFWBHvekox",
+    "type": "event_delta"
+  },
+  {
+    "delta": {
+      "content": {
+        "text": " cut",
+        "type": "text"
+      },
+      "index": 0,
+      "type": "content_delta"
+    },
+    "event_id": "sevt_01EBK1mvsBfSdKzFWBHvekox",
+    "type": "event_delta"
+  },
+  {
+    "delta": {
+      "content": {
+        "text": "ter can p",
+        "type": "text"
+      },
+      "index": 0,
+      "type": "content_delta"
+    },
+    "event_id": "sevt_01EBK1mvsBfSdKzFWBHvekox",
+    "type": "event_delta"
+  },
+  {
+    "delta": {
+      "content": {
+        "text": "ull the table",
+        "type": "text"
+      },
+      "index": 0,
+      "type": "content_delta"
+    },
+    "event_id": "sevt_01EBK1mvsBfSdKzFWBHvekox",
+    "type": "event_delta"
+  },
+  {
+    "delta": {
+      "content": {
+        "text": " into the workpiece.",
+        "type": "text"
+      },
+      "index": 0,
+      "type": "content_delta"
+    },
+    "event_id": "sevt_01EBK1mvsBfSdKzFWBHvekox",
+    "type": "event_delta"
+  },
+  {
+    "content": [
+      {
+        "text": "Climb milling is when the cutter's rotation direction matches the feed direction, so each tooth enters the material at its thickest chip and exits at the thinnest. This gives a cleaner finish and lower tool wear than conventional milling, but it needs a rigid machine with backlash removed, since the cutter can pull the table into the workpiece.",
+        "type": "text"
+      }
+    ],
+    "id": "sevt_01EBK1mvsBfSdKzFWBHvekox",
+    "processed_at": "2026-12-04T21:52:13.749649Z",
+    "type": "agent.message"
+  },
+  {
+    "id": "sevt_012476tqyHawAbMU8R9Xcmwx",
+    "is_error": false,
+    "model_request_start_id": "sevt_01KcKpdLnmgvNtuh36g7Tmys",
+    "model_usage": {
+      "cache_creation_input_tokens": 188,
+      "cache_read_input_tokens": 8918,
+      "input_tokens": 4,
+      "output_tokens": 134,
+      "speed": "standard"
+    },
+    "processed_at": "2026-12-04T21:52:13.749650Z",
+    "type": "span.model_request_end"
+  },
+  {
+    "agent_name": "CNC Studio (test)",
+    "id": "sevt_01PpXzpxZdMmf7oqZ1L9HoWN",
+    "processed_at": "2026-12-04T21:52:13.830034Z",
+    "session_thread_id": "sthr_01TmdUjMNCAbaWEuf1MVw68Z",
+    "stop_details": null,
+    "stop_reason": {
+      "type": "end_turn"
+    },
+    "type": "session.thread_status_idle"
+  },
+  {
+    "budget": {
+      "max_list_cost": {
+        "amount": "100",
+        "currency": "USD"
+      },
+      "type": "limit"
+    },
+    "id": "sevt_0142cfavDkkgtNK7HB6EBNNM",
+    "processed_at": "2026-12-04T21:52:13.830035Z",
+    "type": "session.usage",
+    "usage": {
+      "active_seconds": 7.684,
+      "cache_creation": {
+        "ephemeral_1h_input_tokens": 0,
+        "ephemeral_5m_input_tokens": 9106
+      },
+      "cache_read_input_tokens": 33367,
+      "input_tokens": 14,
+      "list_cost": {
+        "amount": "0",
+        "currency": "USD"
+      },
+      "output_tokens": 783,
+      "server_tool_use": {
+        "web_fetch_requests": 0,
+        "web_search_requests": 0
+      }
+    }
+  },
+  {
+    "id": "sevt_015jd7s8DDMivQ1JjvP76tK6",
+    "processed_at": "2026-12-04T21:52:13.830036Z",
+    "stop_details": null,
+    "stop_reason": {
+      "type": "end_turn"
+    },
+    "type": "session.status_idle"
+  }
+]

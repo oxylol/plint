@@ -12,11 +12,14 @@ const head = (stock, tool) => `%\nO1 (CRAFT)\n${stock}\n${tool}\nG90 G17 G21 G40
 const tail = 'G00 Z25.\nM30\n%';
 
 // a Ø50 face mill over a 40 mm wide part: centred is flagged, offset is fine
-const face = (y) => head('(STOCK X-50:50 Y-20:20 Z-5:0)', '(TOOL T1 FACE D50 L6 Z5 "FACE MILL")') + `S1900 M03\nG00 X-85. Y${y}. Z5.\nG01 Z-1. F500\nX85. F900\n` + tail;
-const centred = run('mill', face(0)), offset = run('mill', face(12));
+const face = (y, w = 40) => head(`(STOCK X-50:50 Y-${w / 2}:${w / 2} Z-5:0)`, '(TOOL T1 FACE D50 L6 Z5 "FACE MILL")') + `S1900 M03\nG00 X-85. Y${y}. Z5.\nG01 Z-1. F500\nX85. F900\n` + tail;
+const centred = run('mill', face(0)), offset = run('mill', face(4));
 ok(has(centred, /face mill runs centred over the 40 mm width/), `centred face pass flagged: ${craft(centred)[0]?.text.slice(0, 80)}`);
-ok(/offset the path about 13 mm/.test(craft(centred)[0]?.text || ''), 'with the offset hint');
-ok(!has(offset, /centred/), `offset by 12 mm passes (${craft(offset).length} craft issues)`);
+ok(/offset the path by up to 4 mm/.test(craft(centred)[0]?.text || ''), `with the offset hint, (50 - 40)/2 - 1 mm: ${craft(centred)[0]?.text.match(/— [^;]*/)?.[0]}`);
+ok(!has(offset, /centred/), `offset by 4 mm (the far edge still covered by 1 mm) passes (${craft(offset).length} craft issues)`);
+// a Ø50 over a 46 mm face: 2 mm room, under D/15, so a bigger cutter or two passes
+const tight = craft(run('mill', face(0, 46)))[0]?.text || '';
+ok(/runs centred/.test(tight) && /bigger cutter, or two passes/.test(tight) && !/offset the path/.test(tight), `no room to offset: ${tight.match(/— [^;]*/)?.[0]}`);
 
 // chip thickness: fz 0.011 at 10 % ae rubs, F1200 does not
 const side = (F) => head('(STOCK X-50:50 Y-30:30 Z-20:0)', '(TOOL T1 FLAT D10 L30 Z3 "EM10")') + `S4000 M03\nG00 X-60. Y-34. Z5.\nG00 Z-5.\nG01 X60. F${F}\n` + tail;

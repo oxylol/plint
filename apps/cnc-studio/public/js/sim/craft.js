@@ -87,10 +87,17 @@ export function craftIssues({ result, engagement: eng }) {
     const L = `${fx(a.len, 0)} mm`;
     const typ = weightedMedian(a.pairs);
     switch (a.kind) {
-      case 'facecentre':
+      case 'facecentre': {
         if (a.len < CRAFT.faceMinLen * D) break;
-        issues.push({ level: 'warning', ...at, text: `T${a.tool} Ø${D} face mill runs centred over the ${fx(a.v, 0)} mm width (contact ${fx(a.extra.lo, 0)}°..${fx(a.extra.hi, 0)}°, ${L}) — offset the path about ${fx(D / 4, 0)} mm so the inserts leave the part on one side; centred, the radial force flips at every insert and the cut vibrates` });
+        // the largest offset that still covers the far edge by 1 mm (to the nearest 0.5: the measured width
+        // carries the grid); under about D/15 it does not clear the check
+        const room = (D - a.v) / 2 - 1;
+        const fix = room >= D / 15
+          ? `offset the path by up to ${Math.round(room * 2) / 2} mm (the far edge stays covered by 1 mm) so the inserts leave the part on one side`
+          : `too little room to offset it (the cutter is barely wider than the face): use a bigger cutter, or two passes each off-centre on its strip`;
+        issues.push({ level: 'warning', ...at, text: `T${a.tool} Ø${D} face mill runs centred over the ${fx(a.v, 0)} mm width (contact ${fx(a.extra.lo, 0)}°..${fx(a.extra.hi, 0)}°, ${L}) — ${fix}; centred, the radial force flips at every insert and the cut vibrates` });
         break;
+      }
       case 'rub': {
         if (a.len < Math.max(CRAFT.rubLen, D)) break;
         const floor = chipFloor(D);

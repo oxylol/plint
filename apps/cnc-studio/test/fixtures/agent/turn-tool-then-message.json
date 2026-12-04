@@ -1,0 +1,350 @@
+[
+  {
+    "id": "sevt_019n16RZtWabaEPzDpSDNHaF",
+    "processed_at": "2026-12-04T21:56:50.034917Z",
+    "type": "session.status_running"
+  },
+  {
+    "agent_name": "CNC Studio (test)",
+    "id": "sevt_015E1ta33KZK91aEFe8L8KB1",
+    "processed_at": "2026-12-04T21:56:50.034918Z",
+    "session_thread_id": "sthr_01TmdUjMNCAbaWEuf1MVw68Z",
+    "type": "session.thread_status_running"
+  },
+  {
+    "agent_name": "CNC Studio (test)",
+    "id": "sevt_01WM6DQFYPos36GyV1JtzZ7S",
+    "processed_at": "2026-12-04T21:56:50.131012Z",
+    "session_thread_id": "sthr_01TmdUjMNCAbaWEuf1MVw68Z",
+    "stop_details": null,
+    "stop_reason": {
+      "event_ids": [
+        "sevt_01VP679fxK9cdxhnjEzuxxS9"
+      ],
+      "type": "requires_action"
+    },
+    "type": "session.thread_status_idle"
+  },
+  {
+    "budget": {
+      "max_list_cost": {
+        "amount": "100",
+        "currency": "USD"
+      },
+      "type": "limit"
+    },
+    "id": "sevt_01558peZmJNFNYMzmsnruKrA",
+    "processed_at": "2026-12-04T21:56:50.131013Z",
+    "type": "session.usage",
+    "usage": {
+      "active_seconds": 29.501,
+      "cache_creation": {
+        "ephemeral_1h_input_tokens": 0,
+        "ephemeral_5m_input_tokens": 13525
+      },
+      "cache_read_input_tokens": 117265,
+      "input_tokens": 163,
+      "list_cost": {
+        "amount": "1",
+        "currency": "USD"
+      },
+      "output_tokens": 3565,
+      "server_tool_use": {
+        "web_fetch_requests": 0,
+        "web_search_requests": 0
+      }
+    }
+  },
+  {
+    "id": "sevt_011JLg1yeA5uowVPAPkS85Hq",
+    "processed_at": "2026-12-04T21:56:50.131014Z",
+    "stop_details": null,
+    "stop_reason": {
+      "event_ids": [
+        "sevt_01VP679fxK9cdxhnjEzuxxS9"
+      ],
+      "type": "requires_action"
+    },
+    "type": "session.status_idle"
+  },
+  {
+    "content": [
+      {
+        "text": "Simulation OK: 0 errors, 0 warnings, cycle time 0:41.",
+        "type": "text"
+      }
+    ],
+    "custom_tool_use_id": "sevt_01VP679fxK9cdxhnjEzuxxS9",
+    "id": "sevt_011aXv8KAqijEMKwCjG7sweH",
+    "is_error": false,
+    "processed_at": "2026-12-04T21:56:50.291356Z",
+    "type": "user.custom_tool_result"
+  },
+  {
+    "id": "sevt_012rQeBw54B1avVahvHBvGYk",
+    "processed_at": "2026-12-04T21:56:50.346593Z",
+    "type": "session.status_running"
+  },
+  {
+    "agent_name": "CNC Studio (test)",
+    "id": "sevt_01MNXx6xQxwY8wm4druqBUs8",
+    "processed_at": "2026-12-04T21:56:50.346594Z",
+    "session_thread_id": "sthr_01TmdUjMNCAbaWEuf1MVw68Z",
+    "type": "session.thread_status_running"
+  },
+  {
+    "id": "sevt_014XNGHxWSdo4geQoaEnrhmQ",
+    "processed_at": "2026-12-04T21:56:50.491732Z",
+    "type": "span.model_request_start"
+  },
+  {
+    "event": {
+      "id": "sevt_01Bw52JPjeRobMxK5Wayg66d",
+      "type": "agent.message"
+    },
+    "type": "event_start"
+  },
+  {
+    "delta": {
+      "content": {
+        "text": "The sim",
+        "type": "text"
+      },
+      "index": 0,
+      "type": "content_delta"
+    },
+    "event_id": "sevt_01Bw52JPjeRobMxK5Wayg66d",
+    "type": "event_delta"
+  },
+  {
+    "delta": {
+      "content": {
+        "text": "ulation ran with 0 ",
+        "type": "text"
+      },
+      "index": 0,
+      "type": "content_delta"
+    },
+    "event_id": "sevt_01Bw52JPjeRobMxK5Wayg66d",
+    "type": "event_delta"
+  },
+  {
+    "delta": {
+      "content": {
+        "text": "errors and 0 warnings at S1200, with the same 10 mm",
+        "type": "text"
+      },
+      "index": 0,
+      "type": "content_delta"
+    },
+    "event_id": "sevt_01Bw52JPjeRobMxK5Wayg66d",
+    "type": "event_delta"
+  },
+  {
+    "delta": {
+      "content": {
+        "text": " Y offset,",
+        "type": "text"
+      },
+      "index": 0,
+      "type": "content_delta"
+    },
+    "event_id": "sevt_01Bw52JPjeRobMxK5Wayg66d",
+    "type": "event_delta"
+  },
+  {
+    "delta": {
+      "content": {
+        "text": " and the",
+        "type": "text"
+      },
+      "index": 0,
+      "type": "content_delta"
+    },
+    "event_id": "sevt_01Bw52JPjeRobMxK5Wayg66d",
+    "type": "event_delta"
+  },
+  {
+    "delta": {
+      "content": {
+        "text": " cycle time is ",
+        "type": "text"
+      },
+      "index": 0,
+      "type": "content_delta"
+    },
+    "event_id": "sevt_01Bw52JPjeRobMxK5Wayg66d",
+    "type": "event_delta"
+  },
+  {
+    "delta": {
+      "content": {
+        "text": "0:41.",
+        "type": "text"
+      },
+      "index": 0,
+      "type": "content_delta"
+    },
+    "event_id": "sevt_01Bw52JPjeRobMxK5Wayg66d",
+    "type": "event_delta"
+  },
+  {
+    "content": [
+      {
+        "text": "The simulation ran with 0 errors and 0 warnings at S1200, with the same 10 mm Y offset, and the cycle time is 0:41.",
+        "type": "text"
+      }
+    ],
+    "id": "sevt_01Bw52JPjeRobMxK5Wayg66d",
+    "processed_at": "2026-12-04T21:56:51.242576Z",
+    "type": "agent.message"
+  },
+  {
+    "id": "sevt_01UEgZwgodqB6aHr9C8N2AyA",
+    "is_error": false,
+    "model_request_start_id": "sevt_014XNGHxWSdo4geQoaEnrhmQ",
+    "model_usage": {
+      "cache_creation_input_tokens": 345,
+      "cache_read_input_tokens": 13632,
+      "input_tokens": 2,
+      "output_tokens": 51,
+      "speed": "standard"
+    },
+    "processed_at": "2026-12-04T21:56:51.242577Z",
+    "type": "span.model_request_end"
+  },
+  {
+    "content": [
+      {
+        "text": "Also: which spindle speed did you use? One sentence.",
+        "type": "text"
+      }
+    ],
+    "id": "sevt_01YDj3Pt1kW8mdk1feMguh1t",
+    "processed_at": "2026-12-04T21:56:51.374850Z",
+    "type": "user.message"
+  },
+  {
+    "id": "sevt_011jUAFQPbQzSqgsPgzTbSqq",
+    "processed_at": "2026-12-04T21:56:51.374851Z",
+    "type": "span.model_request_start"
+  },
+  {
+    "event": {
+      "id": "sevt_01TbmNKb7wMvhuwUPsDfJD2B",
+      "type": "agent.message"
+    },
+    "type": "event_start"
+  },
+  {
+    "delta": {
+      "content": {
+        "text": "I used S1200 (",
+        "type": "text"
+      },
+      "index": 0,
+      "type": "content_delta"
+    },
+    "event_id": "sevt_01TbmNKb7wMvhuwUPsDfJD2B",
+    "type": "event_delta"
+  },
+  {
+    "delta": {
+      "content": {
+        "text": "sp",
+        "type": "text"
+      },
+      "index": 0,
+      "type": "content_delta"
+    },
+    "event_id": "sevt_01TbmNKb7wMvhuwUPsDfJD2B",
+    "type": "event_delta"
+  },
+  {
+    "delta": {
+      "content": {
+        "text": "indle speed in rpm) for the last program.",
+        "type": "text"
+      },
+      "index": 0,
+      "type": "content_delta"
+    },
+    "event_id": "sevt_01TbmNKb7wMvhuwUPsDfJD2B",
+    "type": "event_delta"
+  },
+  {
+    "content": [
+      {
+        "text": "I used S1200 (spindle speed in rpm) for the last program.",
+        "type": "text"
+      }
+    ],
+    "id": "sevt_01TbmNKb7wMvhuwUPsDfJD2B",
+    "processed_at": "2026-12-04T21:56:52.009053Z",
+    "type": "agent.message"
+  },
+  {
+    "id": "sevt_01Wd8dZVxtcq5b23xydEEh4v",
+    "is_error": false,
+    "model_request_start_id": "sevt_011jUAFQPbQzSqgsPgzTbSqq",
+    "model_usage": {
+      "cache_creation_input_tokens": 71,
+      "cache_read_input_tokens": 13977,
+      "input_tokens": 4,
+      "output_tokens": 24,
+      "speed": "standard"
+    },
+    "processed_at": "2026-12-04T21:56:52.009054Z",
+    "type": "span.model_request_end"
+  },
+  {
+    "agent_name": "CNC Studio (test)",
+    "id": "sevt_01FiZVPe3NAy2XNrmWGyddxa",
+    "processed_at": "2026-12-04T21:56:52.103483Z",
+    "session_thread_id": "sthr_01TmdUjMNCAbaWEuf1MVw68Z",
+    "stop_details": null,
+    "stop_reason": {
+      "type": "end_turn"
+    },
+    "type": "session.thread_status_idle"
+  },
+  {
+    "budget": {
+      "max_list_cost": {
+        "amount": "100",
+        "currency": "USD"
+      },
+      "type": "limit"
+    },
+    "id": "sevt_01PhWWZSPwg6i4W87zvr3N9V",
+    "processed_at": "2026-12-04T21:56:52.103484Z",
+    "type": "session.usage",
+    "usage": {
+      "active_seconds": 31.418,
+      "cache_creation": {
+        "ephemeral_1h_input_tokens": 0,
+        "ephemeral_5m_input_tokens": 13941
+      },
+      "cache_read_input_tokens": 144874,
+      "input_tokens": 169,
+      "list_cost": {
+        "amount": "1",
+        "currency": "USD"
+      },
+      "output_tokens": 3640,
+      "server_tool_use": {
+        "web_fetch_requests": 0,
+        "web_search_requests": 0
+      }
+    }
+  },
+  {
+    "id": "sevt_01Wk1s2zti9n7dkFWbAmYuZ4",
+    "processed_at": "2026-12-04T21:56:52.103485Z",
+    "stop_details": null,
+    "stop_reason": {
+      "type": "end_turn"
+    },
+    "type": "session.status_idle"
+  }
+]

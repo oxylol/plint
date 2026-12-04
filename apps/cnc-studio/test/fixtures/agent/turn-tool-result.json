@@ -1,0 +1,146 @@
+[
+  {
+    "content": [
+      {
+        "text": "Simulation OK: 0 errors, 0 warnings, cycle time 0:42, removed 1250 mm³. A picture of the result is attached.",
+        "type": "text"
+      },
+      {
+        "source": {
+          "data": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAIAAAD8GO2jAAAAKklEQVR4nGN4JiJCU8QwasGoBaMWjFowasGoBaMWjFowasGoBaMWDBULAFQIOD1LfNORAAAAAElFTkSuQmCC",
+          "media_type": "image/png",
+          "type": "base64"
+        },
+        "type": "image"
+      }
+    ],
+    "custom_tool_use_id": "sevt_01Fj9DKmkxdKK9JFcXVwuYu4",
+    "id": "sevt_01W5UhXoaDPHYo39At1oqXKx",
+    "is_error": false,
+    "processed_at": "2026-12-04T21:52:29.289872Z",
+    "type": "user.custom_tool_result"
+  },
+  {
+    "id": "sevt_01FX5su1p5xzJAikRmLqvEBM",
+    "processed_at": "2026-12-04T21:52:29.331704Z",
+    "type": "session.status_running"
+  },
+  {
+    "agent_name": "CNC Studio (test)",
+    "id": "sevt_018ExKT24p2P8MapWwfiPV2r",
+    "processed_at": "2026-12-04T21:52:29.331705Z",
+    "session_thread_id": "sthr_01TmdUjMNCAbaWEuf1MVw68Z",
+    "type": "session.thread_status_running"
+  },
+  {
+    "id": "sevt_0173m3y979T342aUbwXLmE88",
+    "processed_at": "2026-12-04T21:52:29.398819Z",
+    "type": "span.model_request_start"
+  },
+  {
+    "event": {
+      "id": "sevt_01Fyfp7eK7BDKSAQPR51mHoN",
+      "type": "agent.message"
+    },
+    "type": "event_start"
+  },
+  {
+    "delta": {
+      "content": {
+        "text": "The report included a picture, and",
+        "type": "text"
+      },
+      "index": 0,
+      "type": "content_delta"
+    },
+    "event_id": "sevt_01Fyfp7eK7BDKSAQPR51mHoN",
+    "type": "event_delta"
+  },
+  {
+    "delta": {
+      "content": {
+        "text": " it is a solid red.",
+        "type": "text"
+      },
+      "index": 0,
+      "type": "content_delta"
+    },
+    "event_id": "sevt_01Fyfp7eK7BDKSAQPR51mHoN",
+    "type": "event_delta"
+  },
+  {
+    "content": [
+      {
+        "text": "The report included a picture, and it is a solid red.",
+        "type": "text"
+      }
+    ],
+    "id": "sevt_01Fyfp7eK7BDKSAQPR51mHoN",
+    "processed_at": "2026-12-04T21:52:30.015522Z",
+    "type": "agent.message"
+  },
+  {
+    "id": "sevt_01Dkim3enkKgRApJek5bfCBk",
+    "is_error": false,
+    "model_request_start_id": "sevt_0173m3y979T342aUbwXLmE88",
+    "model_usage": {
+      "cache_creation_input_tokens": 2072,
+      "cache_read_input_tokens": 10920,
+      "input_tokens": 2,
+      "output_tokens": 17,
+      "speed": "standard"
+    },
+    "processed_at": "2026-12-04T21:52:30.015523Z",
+    "type": "span.model_request_end"
+  },
+  {
+    "agent_name": "CNC Studio (test)",
+    "id": "sevt_01DECHSgkJsjuVCeffRXvwpM",
+    "processed_at": "2026-12-04T21:52:30.095094Z",
+    "session_thread_id": "sthr_01TmdUjMNCAbaWEuf1MVw68Z",
+    "stop_details": null,
+    "stop_reason": {
+      "type": "end_turn"
+    },
+    "type": "session.thread_status_idle"
+  },
+  {
+    "budget": {
+      "max_list_cost": {
+        "amount": "100",
+        "currency": "USD"
+      },
+      "type": "limit"
+    },
+    "id": "sevt_01CyqWs3ByJFW9jHnNtFEgXt",
+    "processed_at": "2026-12-04T21:52:30.095095Z",
+    "type": "session.usage",
+    "usage": {
+      "active_seconds": 20.307,
+      "cache_creation": {
+        "ephemeral_1h_input_tokens": 0,
+        "ephemeral_5m_input_tokens": 12992
+      },
+      "cache_read_input_tokens": 64052,
+      "input_tokens": 149,
+      "list_cost": {
+        "amount": "0",
+        "currency": "USD"
+      },
+      "output_tokens": 2831,
+      "server_tool_use": {
+        "web_fetch_requests": 0,
+        "web_search_requests": 0
+      }
+    }
+  },
+  {
+    "id": "sevt_01LBeRdh6oETwEGkZhe1pPns",
+    "processed_at": "2026-12-04T21:52:30.095096Z",
+    "stop_details": null,
+    "stop_reason": {
+      "type": "end_turn"
+    },
+    "type": "session.status_idle"
+  }
+]
