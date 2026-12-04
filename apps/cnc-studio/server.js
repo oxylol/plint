@@ -12,6 +12,7 @@ import { mkdir, readFile, readdir, rename, rm, stat, unlink, writeFile } from 'n
 import { dirname, extname, join, normalize, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import Anthropic from '@anthropic-ai/sdk';
+import { initAgent, agentStatus, memoryReady, memoryText, handleAgent, handleMemory } from './agent.js';
 
 const ROOT = dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT) || 5178;
@@ -161,13 +162,60 @@ const READ_TOOL = {
   description: 'Return the full program of another operation of the job (its text, its brief and its latest simulation report). The context only carries the active operation\'s program; read another one before editing it or when its details matter.',
   input_schema: { type: 'object', properties: { operation: { type: 'string', description: 'Operation name, e.g. "OP10".' } }, required: ['operation'] },
 };
+// the shop book (Iteration 2): lessons Claude proposes go to Filip's inbox, never straight into the book
+const PROPOSE_TOOL = {
+  name: 'propose_lesson',
+  description:
+    'Propose a lesson for the shop book. It goes to Filip\'s inbox, not into the book: he approves, edits or rejects it. ' +
+    'Use it when the user teaches you a trick or corrects you in a way that will matter again, or when a simulation shows something ' +
+    'non-obvious about this shop\'s tools or machine. Not for what the book already says, and not for one-off choices for this part. ' +
+    'At most two per chat.',
+  input_schema: {
+    type: 'object',
+    properties: {
+      title: { type: 'string', description: 'The lesson as a short title, e.g. "Leave 0.2 mm on walls for the finishing pass".' },
+      lesson: { type: 'string', description: 'The rule, in one or two sentences, as it should stand in the book.' },
+      why: { type: 'string', description: 'Why it holds: what the user said or what the simulation showed.' },
+      topic: { type: 'string', description: 'The book file it belongs in, without .md, e.g. "mill/face-milling" or "filip/tricks".' },
+      source: { type: 'string', enum: ['user', 'simulation', 'claude'], description: 'Where it comes from: the user taught it, a simulation showed it, or your own conclusion.' },
+    },
+    required: ['title', 'lesson', 'why', 'topic', 'source'],
+  },
+};
+// the built-in chat opens book files on demand (its prompt carries only INDEX.md); the Console agent reads its mount
+const READ_BOOK_TOOL = {
+  name: 'read_book',
+  description:
+    'Open files of the shop book: before you program a job, the topic files it needs (its operations, tools and material). ' +
+    'INDEX.md, in the system prompt under "## The book", lists them; Filip\'s own tricks are in filip/tricks.md. Returns each file\'s entries.',
+  input_schema: {
+    type: 'object',
+    properties: {
+      paths: { type: 'array', minItems: 1, maxItems: 6, items: { type: 'string' }, description: 'One to six book files as INDEX.md names them, e.g. "mill/face-milling.md".' },
+    },
+    required: ['paths'],
+  },
+};
+// features: iteration2 (from the browser); memory, memoryText (set by the server: the book's INDEX.md in the built-in
+// chat); console (the Console agent's definition, agent/setup.mjs). With none of them set: today's tools and prompt.
 export function toolsFor(features) {
-  if (!features?.iteration2) return TOOLS;
-  return [withBrief(TOOLS[0]), withBrief(EDIT_TOOL), READ_TOOL, ...TOOLS.slice(1)];
+  let tools = features?.iteration2 ? [withBrief(TOOLS[0]), withBrief(EDIT_TOOL), READ_TOOL, ...TOOLS.slice(1)] : TOOLS;
+  if (features?.memory) tools = [...tools, ...(features.console ? [] : [READ_BOOK_TOOL]), PROPOSE_TOOL];
+  if (features?.console) tools = tools.map(({ eager_input_streaming, ...tool }) => tool); // Managed Agents do not stream tool input
+  return tools;
 }
+// prompts/memory.md has a paragraph for each chat: <!-- console -->…<!-- /console --> and <!-- builtin -->…<!-- /builtin -->
+const memoryPrompt = (md, consoleAgent) => md
+  .replace(consoleAgent ? /<!-- builtin -->[\s\S]*?<!-- \/builtin -->\n?/g : /<!-- console -->[\s\S]*?<!-- \/console -->\n?/g, '')
+  .replace(/<!-- \/?(console|builtin) -->\n?/g, '')
+  .trim();
 export function systemPromptFor(features) {
-  const base = readFileSync(join(ROOT, 'prompts', 'system.md'), 'utf8');
-  return features?.iteration2 ? `${base}\n\n${readFileSync(join(ROOT, 'prompts', 'iteration2.md'), 'utf8')}` : base;
+  const prompt = (name) => readFileSync(join(ROOT, 'prompts', name), 'utf8');
+  let text = prompt('system.md');
+  if (features?.iteration2) text += `\n\n${prompt('iteration2.md')}`;
+  if (features?.memory) text += `\n\n${memoryPrompt(prompt('memory.md'), features.console)}`;
+  if (features?.memoryText) text += `\n\n## The book\n\n${features.memoryText}`;
+  return text;
 }
 
 const MIME = {
@@ -268,7 +316,8 @@ async function handleChat(req, res) {
   }
   const model = MODELS.find((m) => m.id === body.model) || MODELS[0];
   const effort = EFFORTS.includes(body.effort) ? body.effort : 'high';
-  const features = body.features && typeof body.features === 'object' ? body.features : {};
+  // from the browser only iteration2; memory and the book are the server's to add
+  const features = { iteration2: Boolean(body.features && typeof body.features === 'object' && body.features.iteration2) };
   if (!Array.isArray(body.messages) || !body.messages.length) {
     res.writeHead(400, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({ error: 'messages must be a non-empty array' }));
@@ -279,6 +328,12 @@ async function handleChat(req, res) {
 
   if (MOCK) { await mockStream(body, send); res.end(); return; }
 
+  // Iteration 2 with the shop book set up (agent/setup.mjs): its INDEX.md goes into the system prompt, the files are
+  // opened with read_book, lessons go to the inbox
+  if (features.iteration2 && await memoryReady()) {
+    features.memory = true;
+    features.memoryText = await memoryText();
+  }
   const system = systemPromptFor(features);
   const params = {
     model: model.id,
@@ -459,6 +514,7 @@ function saveBody(req, file, limit) {
 }
 
 const sendJson = (res, status, o) => { res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(o)); };
+initAgent({ DATA_DIR, describeError, sendJson, readJson, toolsFor, systemPromptFor, MODELS, EFFORTS });
 
 async function handleStore(req, res, url) {
   const m = /^\/api\/(store|blob)(?:\/([^/]+))?$/.exec(url.pathname);
@@ -650,6 +706,7 @@ const server = http.createServer(async (req, res) => {
         serverKey: Boolean(process.env.ANTHROPIC_API_KEY || process.env.ANTHROPIC_AUTH_TOKEN),
         models: MODELS.map(({ id, label, price }) => ({ id, label, price })),
         efforts: EFFORTS,
+        ...(await agentStatus()),
       }));
       return;
     }
@@ -657,6 +714,11 @@ const server = http.createServer(async (req, res) => {
       await handleChat(req, res);
       return;
     }
+    if (url.pathname === '/api/agent' && req.method === 'POST') {
+      await handleAgent(req, res);
+      return;
+    }
+    if (url.pathname.startsWith('/api/memory') && await handleMemory(req, res, url) !== false) return;
     if (url.pathname.startsWith('/api/store') || url.pathname.startsWith('/api/blob') || url.pathname === '/api/backup') {
       if (!DATA_DIR) { sendJson(res, url.pathname === '/api/store' && req.method === 'GET' ? 200 : 404, { enabled: false }); return; }
       if (await handleStore(req, res, url) !== false) return;
@@ -676,14 +738,17 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
-if (DATA_DIR) await initStore();
-server.listen(PORT, HOST, () => {
-  console.log(`CNC Studio running at http://${HOST === '0.0.0.0' ? 'localhost' : HOST}:${PORT}${MOCK ? '  (mock Claude)' : ''}${APP_PASSWORD ? `  (password protected, user "${APP_USER}")` : ''}`);
-  if (!APP_PASSWORD && !['127.0.0.1', 'localhost', '::1'].includes(HOST)) {
-    console.log(`WARNING: listening on ${HOST} without APP_PASSWORD — anyone who can reach this port can use the app${process.env.ANTHROPIC_API_KEY ? ' and your API key' : ''}.`);
-  }
-  if (!MOCK && !process.env.ANTHROPIC_API_KEY && !process.env.ANTHROPIC_AUTH_TOKEN) {
-    console.log('No ANTHROPIC_API_KEY in the environment — enter a key in the app (Settings), or restart with the variable set.');
-  }
-  if (DATA_DIR) console.log(`Work is kept on the server in ${DATA_DIR}`);
-});
+// agent/setup.mjs imports this file for toolsFor/systemPromptFor/MODELS with CNC_SETUP=1: no server then
+if (process.env.CNC_SETUP !== '1') {
+  if (DATA_DIR) await initStore();
+  server.listen(PORT, HOST, () => {
+    console.log(`CNC Studio running at http://${HOST === '0.0.0.0' ? 'localhost' : HOST}:${PORT}${MOCK ? '  (mock Claude)' : ''}${APP_PASSWORD ? `  (password protected, user "${APP_USER}")` : ''}`);
+    if (!APP_PASSWORD && !['127.0.0.1', 'localhost', '::1'].includes(HOST)) {
+      console.log(`WARNING: listening on ${HOST} without APP_PASSWORD — anyone who can reach this port can use the app${process.env.ANTHROPIC_API_KEY ? ' and your API key' : ''}.`);
+    }
+    if (!MOCK && !process.env.ANTHROPIC_API_KEY && !process.env.ANTHROPIC_AUTH_TOKEN) {
+      console.log('No ANTHROPIC_API_KEY in the environment — enter a key in the app (Settings), or restart with the variable set.');
+    }
+    if (DATA_DIR) console.log(`Work is kept on the server in ${DATA_DIR}`);
+  });
+}

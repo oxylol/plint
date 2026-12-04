@@ -4,6 +4,8 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev && npm cache clean --force
 COPY server.js ./
+COPY agent.js ./
+COPY agent ./agent
 COPY prompts ./prompts
 COPY public ./public
 ENV HOST=0.0.0.0 PORT=5178 NODE_ENV=production
