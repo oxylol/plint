@@ -122,6 +122,13 @@ What to know before touching one. The rest is in its README.
 - **CNC Studio**: no login; Claude key `CNC_ANTHROPIC_API_KEY`; the work is in `data/cnc-studio`.
   Filip sends updates as zips written for a standalone install: unpack to scratch and merge into
   `apps/cnc-studio`, never overwrite (Plint has its own changes in upstream files, and they are CRLF).
+  Behind Settings → Console agent, Claude runs as the Console agent "CNC Studio" (Managed Agents, in
+  that key's workspace, with the stores "CNC Studio shop book" and "CNC Studio lessons inbox"). After a
+  prompt or tool change: `docker exec cnc-studio node agent/setup.mjs` (it refuses to overwrite edits
+  made in Console; `--force` does). The book is edited in the Memory tab or in Console, never by
+  re-seeding (`agent/book/` is only the seed). The "(test)" set in the same workspace is for scratch
+  tests only (setup `--suffix " (test)"` with a scratch `DATA_DIR`); the workspace's other agents
+  (Ultron's and others) are not CNC Studio's: never touch them.
 - **Polybot**: paper mode until `POLY_PRIVATE_KEY`, `POLY_WALLET` and `POLY_LIVE=1` are in `.env`.
   Strategies side by side: consensus (`POLY_*`, extra setups in `POLY_VARIANTS`), credible/smart
   (`CR_*`), underdog (`UD_*`), forecast (`FC_*`), collector (`CL_*`), afternoon (`AF_*`). `POLY_OFF` in the

@@ -62,6 +62,38 @@ curl -s -u cnc:YOUR_PASSWORD https://your.domain/api/status    # {"ok":true,...,
 
 Open `https://your.domain`, log in, load *Examples → Mill job — plate machined on both sides* and ask Claude something.
 
+## 7. Console agent (optional)
+
+With Iteration 2 on, Settings → *Console agent* runs Claude as the Managed Agent "CNC Studio" in Claude Console. The
+agent and its memory stores live in the workspace of the server's key and always use it (`ANTHROPIC_API_KEY`), never
+a key typed into the browser. The switch stays greyed until the setup has run (on Plint, in the container):
+
+```bash
+docker exec cnc-studio node agent/setup.mjs
+```
+
+Elsewhere, run `node agent/setup.mjs` in the app folder with the service's `ANTHROPIC_API_KEY` and `DATA_DIR`. Run it
+again after every deploy that changed the prompts (`prompts/`) or the tools (`server.js`); with nothing changed it
+says "agent up to date". It:
+
+- creates or updates the environment `cnc-studio`, the agent "CNC Studio" and the memory stores "CNC Studio shop
+  book" and "CNC Studio lessons inbox" (one that `agent.json` has no id for is looked up by its exact name and
+  adopted; with two of the same name setup stops and lists them);
+- seeds the book from `agent/book/`, only the files the store does not have: it never overwrites what was edited in
+  the Memory tab or in Console (a file deleted from the store as a whole comes back at the next run);
+- writes `DATA_DIR/agent.json` (on Plint `/data/agent.json`, which is `data/cnc-studio/agent.json`): the ids, the
+  agent's version and a hash of its definition, no secrets. The server re-reads it, so `/api/status` shows
+  `agent.ready` and `memory.ready` without a restart; a browser sees it at its next page load;
+- stops with a diff when the agent was edited in Console since the last run: bring the change into the repo and run
+  again, or add `--force` to overwrite it with the repo's definition;
+- never archives or deletes anything.
+
+`--suffix " (test)"` with a scratch `DATA_DIR` builds a separate test set whose names end in " (test)"; setup refuses
+an `agent.json` written for the other set.
+
+`CNC_AGENT_BUDGET_CENTS` (optional): when set, every Console-agent session gets that spending cap, in whole US cents
+(`300` = $3.00). It is unset on the live app; scratch tests use 300.
+
 ## Notes
 
 - Without `DATA_DIR`, programs, jobs, the tool library and the target model are kept **in each user's browser** (local storage),

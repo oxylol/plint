@@ -92,6 +92,24 @@ see [DEPLOY.md](DEPLOY.md).
   - **Deviation** view with the target: blue = material left, red = gouge; the comparison's regions are rows in
     Check that fly the camera there; issues with a position show a marker; a gutter click opens the message under
     the line; Versions is a history with diffs; the session's cost shows in the status pill.
+  - **Console agent and the shop book.** Settings → *Console agent* (greyed until `agent/setup.mjs` has run and the
+    page is reloaded, see DEPLOY.md; turning it on or off starts a new chat) runs Claude as the Managed Agent "CNC
+    Studio" in Claude Console, with the shop book mounted read-only. The G-code then appears in one go, not typed
+    live, and Claude's thinking text is not shown; a session keeps the model and effort it started with, so
+    changing either in Settings starts a new chat. With the switch off, the built-in chat gets the book's
+    `INDEX.md` in its prompt and a `read_book` tool. Both chats can `propose_lesson` to the store "CNC Studio lessons
+    inbox", never straight into the book; the **Memory** tab approves, edits or rejects each lesson, browses,
+    searches and edits the book, and adds your own trick (*+ Your trick*). `agent/book/` (157 entries in 27 files,
+    plus `INDEX.md`) is only the seed: setup adds the files the store lacks and never overwrites, so the live book
+    is the store "CNC Studio shop book", edited in the tab or in Console.
+  - **Wear offsets.** The Tools tab has a wear column per offset number: mill *D wear* (on the radius), lathe
+    *X wear Ø* (on the diameter) and *Z wear*. Programs set them with `G10 L13 P1 R-0.02` (mill; with G91 it adds)
+    and lathe `G10 P1 X-0.04 Z0` (no L; `U`/`W` add); `T0101` is tool 1 with offset 1. G41/G42 use the tool radius
+    plus its D wear; the lathe's active X/Z wear moves every move and cycle. Claude sees the wear, finishes walls
+    and diameters with compensation, and for a measured size that is off it says which wear to change. Not
+    simulated: length (H) wear and nose-radius wear. Lathe wear shows in the measured part; the mill part is
+    measured on cells of about 0.1–0.25 mm, so a small D wear moves the toolpath but not the measured mill part.
+    With Iteration 2 off there is no wear column and `G10` keeps its old meaning.
 - **Export for the machine.** *Export* builds one NC program with standard content only: CNC Studio's directives
   (STOCK, TOOL, SETUP, ORIENT, ZERO, VISE, CHUCK, ROTARY, `$Set…`) are removed, comments become plain upper-case ASCII,
   M98 subprograms are built in (appended as O programs when they jump), and several operations of one machine are joined
