@@ -51,11 +51,13 @@ export class ClaudeAgent {
     this.busy = false;
     this.abort = null;
     this.usage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
+    this.sessionId = null; // Console agent: the Managed Agents session of this chat (the server's first line names it)
   }
 
   reset() {
     if (this.busy) this.stop();
     this.history = [];
+    this.sessionId = null;
     this.view.clear();
   }
 
@@ -157,6 +159,8 @@ export class ClaudeAgent {
       : use.name === 'inspect_part' && !QUERIES.includes(input.query) ? `Invalid input: query must be one of ${QUERIES.join(', ')}`
       : use.name === 'inspect_part' && input.query === 'section' && (!['x', 'y', 'z'].includes(String(input.axis).toLowerCase()) || !Number.isFinite(Number(input.at))) ? 'Invalid input: a section needs axis (x, y or z) and at (mm)'
       : use.name === 'inspect_part' && input.query === 'probe' && (!Array.isArray(input.points) || !input.points.every((p) => Array.isArray(p) && p.length === 3 && p.every((v) => Number.isFinite(Number(v))))) ? 'Invalid input: probe needs points as [[x, y, z], …]'
+      : use.name === 'read_book' && !(Array.isArray(input.paths) && input.paths.length && input.paths.every((p) => typeof p === 'string')) ? 'Invalid input: expected {"paths": ["mill/face-milling.md", …]}'
+      : use.name === 'propose_lesson' && (typeof input.title !== 'string' || typeof input.lesson !== 'string') ? 'Invalid input: expected {"title": "<short title>", "lesson": "<the lesson>", …}'
       : null;
     if (bad) {
       card?.done({ error: bad });
@@ -173,13 +177,19 @@ export class ClaudeAgent {
 
   async streamTurn() {
     const s = this.getSettings();
+    const consoleAgent = !!s.features?.consoleAgent;
     this.abort = new AbortController();
     const headers = { 'Content-Type': 'application/json' };
-    if (s.apiKey) headers['x-anthropic-key'] = s.apiKey;
-    const resp = await fetch('/api/chat', {
+    // the Console agent lives in the workspace of the server's key: a key typed into Settings never goes there
+    if (s.apiKey && !consoleAgent) headers['x-anthropic-key'] = s.apiKey;
+    // Console agent: the session keeps the conversation, so only the last user turn goes (the server drops tool
+    // results the session already has, e.g. those of a turn merged after a Stop)
+    const resp = await fetch(consoleAgent ? '/api/agent' : '/api/chat', {
       method: 'POST',
       headers,
-      body: JSON.stringify({ model: s.model, effort: s.effort, features: s.features || {}, messages: this.history }),
+      body: JSON.stringify(consoleAgent
+        ? { sessionId: this.sessionId, model: s.model, effort: s.effort, content: this.history[this.history.length - 1].content }
+        : { model: s.model, effort: s.effort, features: s.features || {}, messages: this.history }),
       signal: this.abort.signal,
     });
     if (!resp.ok || !resp.body) {
@@ -205,12 +215,14 @@ export class ClaudeAgent {
         let ev;
         try { ev = JSON.parse(line); } catch { continue; }
         switch (ev.t) {
+          case 'session': this.sessionId = ev.id; break;
           case 'start': msgView.setModel(ev.model); break;
           case 'block_start': {
             const b = { type: ev.type, name: ev.name, id: ev.id, text: '', json: '' };
             blocks.set(ev.i, b);
             if (ev.type === 'thinking') b.ui = msgView.thinking();
             else if (ev.type === 'text') b.ui = msgView.text();
+            else if (ev.type === 'agent_tool') b.ui = msgView.bookLine(ev.name, ev.v); // display only, never in the turn
             else if (ev.type === 'tool_use') {
               b.ui = msgView.tool(ev.name, ev.id);
               if (ev.name === 'write_program') this.tools.beginWrite?.();
@@ -234,6 +246,8 @@ export class ClaudeAgent {
                 const t = partialJsonString(b.json, 'title');
                 if (t) b.ui?.title(t.value);
               }
+            } else if (b.type === 'agent_tool') {
+              b.ui?.failed(); // the only delta a book line gets: its read or search failed
             } else {
               b.text += ev.v;
               b.ui?.append(ev.v);
@@ -251,6 +265,8 @@ export class ClaudeAgent {
             msgView.finish();
             msgView.discardIfEmpty();
             if (ev.kind === 'aborted') return null;
+            // the Console session ended or reached its cap: the next message starts a new one
+            if (ev.kind === 'budget' || ev.kind === 'terminated') this.sessionId = null;
             this.view.notice(ev.message, 'error', ev.kind);
             if (ev.kind === 'auth') this.view.needKey?.();
             return null;
@@ -427,6 +443,19 @@ export class ChatView {
         self.scroll();
         return c;
       },
+      // Console agent: a read (or a glob/grep search) of the shop book on its mount, shown book-relative
+      bookLine(name, target) {
+        const d = document.createElement('div');
+        d.className = 'book-line';
+        const t = String(target ?? '').replace(/^\/mnt\/memory\/[^/]+\/?/, '') || 'the book';
+        d.textContent = name === 'read' ? `Book · read ${t}` : `Book · searched ${t}`;
+        body.appendChild(d);
+        self.scroll();
+        return {
+          failed() { d.classList.add('failed'); d.title = 'This failed'; },
+          finish() { /* nothing streams into a book line */ },
+        };
+      },
       fallback(from, to) {
         const d = document.createElement('div');
         d.className = 'fallback-note';
@@ -450,7 +479,8 @@ export class ChatView {
   makeToolCard(name, id) {
     const el = document.createElement('div');
     el.className = `tool-card ${name}`;
-    const label = name === 'write_program' ? 'Writing program' : name === 'edit_program' ? 'Editing program' : name === 'read_program' ? 'Reading program' : name === 'view_simulation' ? 'Looking at the simulation' : name === 'inspect_part' ? 'Measuring the part' : name;
+    const label = name === 'write_program' ? 'Writing program' : name === 'edit_program' ? 'Editing program' : name === 'read_program' ? 'Reading program' : name === 'view_simulation' ? 'Looking at the simulation' : name === 'inspect_part' ? 'Measuring the part'
+      : name === 'read_book' ? 'Reading the book' : name === 'propose_lesson' ? 'Proposing a lesson' : name;
     el.innerHTML = `<div class="tool-top"><span class="spin"></span><span class="tool-label">${label}</span><span class="tool-title"></span><span class="tool-meta"></span></div><div class="tool-detail"></div>`;
     const meta = el.querySelector('.tool-meta');
     const detail = el.querySelector('.tool-detail');
@@ -485,9 +515,13 @@ export class ChatView {
             pre.innerHTML = d.text.split('\n').map((l) => `<span class="${l[0] === '+' ? 'add' : l[0] === '-' ? 'del' : l[0] === '@' ? 'hunk' : ''}">${esc(l)}</span>`).join('\n');
             detail.querySelector('.showdiff').onclick = () => { pre.hidden = !pre.hidden; };
           }
-        } else if (name === 'read_program') {
-          el.querySelector('.tool-label').textContent = 'Read program';
+        } else if (name === 'read_program' || name === 'read_book') {
+          el.querySelector('.tool-label').textContent = name === 'read_book' ? 'Read the book' : 'Read program';
           el.querySelector('.tool-title').textContent = r.title ? `— ${r.title}` : '';
+        } else if (name === 'propose_lesson') {
+          el.querySelector('.tool-label').textContent = 'Proposed a lesson';
+          el.querySelector('.tool-title').textContent = r.title ? `— ${r.title}` : '';
+          detail.textContent = 'Saved to the inbox for Filip';
         } else if (name === 'inspect_part') {
           el.querySelector('.tool-label').textContent = 'Measured the part';
           el.querySelector('.tool-title').textContent = r.title ? `— ${r.title}` : '';

@@ -63,6 +63,7 @@ const SETTINGS_DEFAULTS = {
   maxRpm: DEFAULT_SETTINGS.maxRpm, resolution: 420, latheRadiusMode: false, blockDelete: false, autoSim: true,
   hideClaude: false,
   iteration2: false, // Settings → Iteration 2: edits in place, the brief, craft checks, the probe, measuring
+  consoleAgent: false, // Settings → Console agent (Iteration 2 only): the chat runs as the "CNC Studio" agent in Claude Console
 };
 
 const uid = () => Math.random().toString(36).slice(2, 10);
@@ -102,6 +103,9 @@ const state = {
 // ------------------------------------------------------------------ helpers
 const it2 = () => !!state.settings.iteration2;
 function applyIteration2() { document.body.classList.toggle('it2', it2()); }
+// the chat runs on the Console agent: Iteration 2 on, the switch on and the agent set up on the server (serverStatus
+// is declared further down: call this only once the page is running, never while the module loads)
+const consoleOn = () => it2() && !!state.settings.consoleAgent && !!serverStatus?.agent?.ready;
 const fmtTime = (s) => {
   if (!Number.isFinite(s)) return '–';
   s = Math.max(0, s);
@@ -1243,7 +1247,7 @@ function applyClaudeVisibility() {
   document.body.classList.toggle('no-claude', off);
   $('#btnHidePanel').title = off ? 'Hide side panel' : 'Hide Claude panel';
   setSideHidden(document.body.classList.contains('side-hidden'));
-  if (off && $('.tab[data-tab="claude"]').classList.contains('active')) showTab('check');
+  if (off && ['claude', 'memory'].some((t) => $(`.tab[data-tab="${t}"]`)?.classList.contains('active'))) showTab('check');
 }
 
 // hide/show the side pane (Claude, Check, Tools, Stock). Wide screens: the column goes away and the 3D view takes
@@ -1872,7 +1876,7 @@ function resolveOp(name, machine) {
 }
 
 const agent = new ClaudeAgent({
-  getSettings: () => ({ model: state.settings.model, effort: state.settings.effort, apiKey: state.settings.apiKey, features: { iteration2: it2() } }),
+  getSettings: () => ({ model: state.settings.model, effort: state.settings.effort, apiKey: state.settings.apiKey, features: { iteration2: it2(), consoleAgent: consoleOn() } }),
   buildContext,
   view: chatView,
   tools: {
@@ -1984,6 +1988,35 @@ const agent = new ClaudeAgent({
       if (outs[i]) o.push(`Latest simulation of ${name}:`, buildReport(outs[i]));
       card?.done({ title: name });
       return { content: o.join('\n') };
+    },
+    // Iteration 2, built-in chat: topic files of the shop book (the Console agent reads them from its mount)
+    async read_book(input, card) {
+      const paths = input.paths.map((p) => p.trim()).filter(Boolean);
+      const r = await fetch(`/api/memory/read?paths=${paths.map(encodeURIComponent).join(',')}`);
+      const data = await r.json().catch(() => ({}));
+      if (!r.ok) {
+        const msg = memoryError(r, data);
+        card?.done({ error: msg });
+        return { content: msg, isError: true };
+      }
+      const o = (data.files || []).map((f) => `### ${f.path}\n${String(f.content ?? '').trimEnd()}`);
+      if (data.missing?.length) o.push(`Not in the book: ${data.missing.join(', ')} (INDEX.md lists the files).`);
+      card?.done({ title: paths.join(', ') });
+      return { content: o.join('\n\n') || 'Nothing came back from the book.' };
+    },
+    // Iteration 2, both chats: a lesson goes to Filip's inbox (a second memory store), never into the book itself
+    async propose_lesson(input, card) {
+      const { title, lesson, why, topic, source } = input;
+      const r = await fetch('/api/memory/inbox', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title, lesson, why, topic, source }) });
+      const data = await r.json().catch(() => ({}));
+      if (!r.ok) {
+        const msg = memoryError(r, data);
+        card?.done({ error: msg });
+        return { content: msg, isError: true };
+      }
+      card?.done({ title });
+      refreshMemory();
+      return { content: `Saved to Filip's inbox (${data.path}): he approves, edits or rejects it; it is not in the book yet.` };
     },
     async inspect_part(input, card) {
       syncEditorToOp();
@@ -2099,9 +2132,22 @@ $('#quickChips').onclick = (e) => {
 
 // ------------------------------------------------------------------ settings & status
 function saveSettings() { store.set('settings', state.settings); }
+let settingsAtOpen = null;
 function openSettings() {
   const s = state.settings;
+  settingsAtOpen = { model: s.model };
   $('#setIteration2').checked = !!s.iteration2;
+  const ca = $('#setConsoleAgent'), caField = $('#consoleAgentField');
+  if (ca) {
+    // greyed until agent/setup.mjs has written the agent's ids on the server (the choice is kept meanwhile)
+    const ready = !!serverStatus?.agent?.ready;
+    ca.checked = ready && !!s.consoleAgent;
+    ca.disabled = !ready;
+    if (caField) {
+      caField.dataset.title ??= caField.title;
+      caField.title = ready ? caField.dataset.title : 'Run agent setup first: docker exec cnc-studio node agent/setup.mjs';
+    }
+  }
   $('#setHideClaude').checked = !!s.hideClaude;
   $('#apiKeyField').hidden = !!s.hideClaude;
   $('#apiKey').value = s.apiKey || '';
@@ -2130,22 +2176,42 @@ $('#settingsDlg').addEventListener('close', () => {
   const wasHidden = !!s.hideClaude;
   s.hideClaude = $('#setHideClaude').checked;
   const wasIt2 = !!s.iteration2;
+  const wasConsole = consoleOn();
   s.iteration2 = $('#setIteration2').checked;
+  const ca = $('#setConsoleAgent');
+  if (ca && !ca.disabled) s.consoleAgent = ca.checked;
   saveSettings();
   if (wasHidden !== s.hideClaude) { applyClaudeVisibility(); renderTarget(); if (!s.hideClaude) showTab('claude'); }
   if (wasIt2 !== s.iteration2) {
-    // the tool list and the prompt change: the conversation starts over
     applyIteration2();
     if (s.iteration2) ensureProbeTool();
-    if (!s.iteration2 && $('.tab[data-tab="brief"]').classList.contains('active')) showTab('check');
+    if (!s.iteration2 && ['brief', 'memory'].some((t) => $(`.tab[data-tab="${t}"]`)?.classList.contains('active'))) showTab('check');
     if (s.iteration2) renderBrief(); else { editor.setBriefMarks([]); if (state.measure.on) setMeasure(false); }
-    agent.reset();
-    $('#quickChips').classList.remove('hidden-in-chat');
-    toast(s.iteration2 ? 'Iteration 2 is on — new conversation' : 'Iteration 2 is off — back to the old behaviour, new conversation', 4000);
   }
+  // the tool list and the prompt change, or the chat moves to or from the Console agent: the conversation starts over
+  const name = serverStatus?.agent?.name || 'CNC Studio';
+  if (wasIt2 !== s.iteration2) {
+    restartChat(!s.iteration2 ? 'Iteration 2 is off — back to the old behaviour, new conversation'
+      : consoleOn() ? `Iteration 2 and the Console agent are on — Claude runs as “${name}” in Claude Console, new conversation`
+      : 'Iteration 2 is on — new conversation');
+  } else if (wasConsole !== consoleOn()) {
+    restartChat(consoleOn() ? `Console agent is on — Claude runs as “${name}” in Claude Console, new conversation` : 'Console agent is off — the built-in chat, new conversation');
+  } else if (settingsAtOpen && settingsAtOpen.model !== s.model) keepSessionModel();
   refreshStatus();
   simulate({ time: 'keep' });
 });
+function restartChat(msg) {
+  agent.reset();
+  $('#quickChips').classList.remove('hidden-in-chat');
+  toast(msg, 4000);
+}
+// a Console agent session keeps the model and effort it was created with: a change starts a new conversation
+// (the model select is in Settings, so that change is applied when the dialog closes, where the toast can be seen)
+function keepSessionModel() {
+  if (!consoleOn() || !agent.history.length) return;
+  const m = serverStatus?.models?.find((x) => x.id === state.settings.model);
+  restartChat(`The Console agent keeps a session's model and effort — new conversation on ${m ? m.label.replace(/^Claude /, '') : state.settings.model} ${state.settings.effort}`);
+}
 
 let serverStatus = null;
 async function refreshStatus() {
@@ -2159,7 +2225,7 @@ async function refreshStatus() {
   const label = el.querySelector('.label');
   if (!serverStatus.ok) { label.textContent = 'Server offline'; el.classList.add('nokey'); return; }
   if (serverStatus.mock) { label.textContent = 'Claude (mock)'; el.classList.add('mock'); }
-  else if (serverStatus.serverKey || state.settings.apiKey) { label.textContent = 'Claude ready'; el.classList.add('ok'); }
+  else if (serverStatus.serverKey || state.settings.apiKey) { label.textContent = consoleOn() ? 'Claude · Console agent' : 'Claude ready'; el.classList.add('ok'); }
   else { label.textContent = 'Add API key'; el.classList.add('nokey'); }
   $('#keyHint').textContent = serverStatus.serverKey
     ? 'The server already has ANTHROPIC_API_KEY — leave this empty to use it.'
@@ -2171,6 +2237,30 @@ async function refreshStatus() {
     if (!sel.value) sel.value = serverStatus.models[0].id;
   }
   renderModelLabel();
+  startMemory();
+}
+
+// Iteration 2: the Memory tab (memory.js: the shop book and the lessons inbox), started once the server says the
+// stores are set up. A missing or broken memory.js must not take the rest of the app with it.
+let memoryUi = null, memoryStarted = false;
+async function startMemory() {
+  if (memoryStarted || !it2() || !serverStatus?.memory?.ready || !$('#memoryPane')) return;
+  memoryStarted = true;
+  try {
+    const { initMemory } = await import('./memory.js');
+    memoryUi = initMemory({
+      root: $('#memoryPane'), toast, escapeHtml,
+      onCount: (n) => { const c = $('#memoryCount'); if (c) { c.textContent = n; c.hidden = !n; } },
+    });
+  } catch (e) {
+    console.warn('The Memory tab did not load:', e);
+  }
+}
+function refreshMemory() { (async () => memoryUi?.refresh())().catch((e) => console.warn('Memory tab refresh:', e)); }
+// what a /api/memory request that failed says to Claude
+function memoryError(r, data) {
+  if (r.status === 404 && data?.enabled === false) return 'The shop book is not set up on this server.';
+  return data?.error || `Server error ${r.status}`;
 }
 $('#modelSelect').onchange = (e) => { state.settings.model = e.target.value; saveSettings(); renderModelLabel(); };
 function renderModelLabel() {
@@ -2179,7 +2269,7 @@ function renderModelLabel() {
 }
 $('#modelLabel').onclick = openSettings;
 $('#effortSelect').value = state.settings.effort;
-$('#effortSelect').onchange = (e) => { state.settings.effort = e.target.value; saveSettings(); };
+$('#effortSelect').onchange = (e) => { state.settings.effort = e.target.value; saveSettings(); keepSessionModel(); };
 
 // ------------------------------------------------------------------ keyboard
 document.addEventListener('keydown', (e) => {

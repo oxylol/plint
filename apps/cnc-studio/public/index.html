@@ -137,6 +137,7 @@
         <button class="tab active" data-tab="claude">Claude</button>
         <button class="tab" data-tab="check">Check <span class="count" id="checkCount">0</span></button>
         <button class="tab it2-only" data-tab="brief" title="What this operation must do, and what Claude decided on its own">Brief <span class="count" id="briefCount" hidden>0</span></button>
+        <button class="tab it2-only" data-tab="memory" title="The shop book Claude reads, and the lessons it proposed for you">Memory <span class="count" id="memoryCount" hidden>0</span></button>
         <button class="tab" data-tab="tools">Tools</button>
         <button class="tab" data-tab="stock">Stock</button>
         <button class="btn icon ghost tab-close" id="btnHidePanel" title="Hide Claude panel" aria-label="Hide the Claude panel">×</button>
@@ -168,6 +169,8 @@
         <div id="briefList" class="brief-list"></div>
         <div class="brief-add"><input type="text" id="briefNewText" placeholder="Add a requirement, e.g. “No chamfers on the back”" maxlength="300" autocomplete="off"><button class="btn small" id="btnBriefAdd">Add</button></div>
       </div>
+
+      <div class="tab-panel it2-only" data-panel="memory"><div id="memoryPane" class="memory-pane"></div></div>
 
       <div class="tab-panel" data-panel="check">
         <div class="stats" id="stats"></div>
@@ -252,6 +255,7 @@
     <form method="dialog" class="dialog-body">
       <h2>Settings</h2>
       <label class="check" title="Experimental: Claude edits programs in place, keeps a brief of requirements and decisions per operation, the simulator judges face milling, rubbing and probing, and the view can measure. Off: everything works as before."><input type="checkbox" id="setIteration2"> Iteration 2 — program edits, brief, craft checks, probe, measure (off = the old behaviour; turning it on or off starts a new chat)</label>
+      <label class="check it2-only" id="consoleAgentField" title="Claude runs as a Managed Agent in Claude Console, reading the shop book from its memory store. Off: the built-in chat, which reads the same book."><input type="checkbox" id="setConsoleAgent"> Console agent — Claude runs as the “CNC Studio” agent in Claude Console, with the shop book as its memory (no live typing; turning it on or off starts a new chat)</label>
       <label class="check" title="No chat tab, status pill, API key or “Ask Claude” buttons: CNC Studio as a plain simulator"><input type="checkbox" id="setHideClaude"> Hide Claude (chat, status, API key — a plain simulator)</label>
       <label class="field">Model<select id="modelSelect" class="select"></select></label>
       <label class="field" id="apiKeyField">Anthropic API key

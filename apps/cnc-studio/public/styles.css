@@ -272,6 +272,12 @@ details.thinking.empty summary::before { visibility: hidden; }
 .report.diff .del { background: rgba(255,107,107,.1); }
 /* Iteration 2 (Settings): parts of the UI that only exist with the switch on */
 body:not(.it2) .it2-only { display: none !important; }
+/* six tabs (Brief and Memory too) in a side pane of ~370 px: tighter, and the row scrolls rather than clips when it is still too narrow */
+body.it2 .tabs { gap: 0; padding: 0 2px; overflow-x: auto; scrollbar-width: none; }
+body.it2 .tabs::-webkit-scrollbar { display: none; }
+body.it2 .tab { flex: none; padding: 0 7px; gap: 4px; font-size: 12.5px; }
+body.it2 .tab .count { min-width: 16px; padding: 0 4px; }
+body.it2 .tab-close { flex: none; width: 26px; }
 
 /* ---------- the brief ---------- */
 .cm-brief { width: 5px; }
@@ -297,6 +303,83 @@ body:not(.it2) .it2-only { display: none !important; }
 .brief-empty { color: var(--text-3); font-size: 12px; padding: 8px 2px; }
 .brief-add { display: flex; gap: 6px; margin-top: 10px; }
 .brief-add input { flex: 1; min-width: 0; height: 28px; padding: 0 9px; background: var(--bg-2); border: 1px solid var(--line-2); border-radius: 6px; }
+
+/* ---------- the Memory tab (Iteration 2): the shop book and the lessons inbox, two memory stores in Claude Console ---------- */
+.memory-pane { display: flex; flex-direction: column; gap: 14px; min-width: 0; overflow-wrap: anywhere; }
+.memory-where { display: flex; align-items: flex-start; gap: 8px; }
+.memory-where .hint { flex: 1; min-width: 0; margin: 3px 0 0; }
+.memory-where .hint b { color: var(--text-2); font-weight: 600; }
+.memory-status { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12px; color: var(--text-2); }
+.memory-status.error { padding: 7px 9px; border-radius: 6px; background: rgba(255,107,107,.1); color: #ffb3b3; border: 1px solid rgba(255,107,107,.3); }
+.memory-status.error .memory-err-text { flex: 1; min-width: 0; }
+.memory-status.setup { padding: 7px 9px; border-radius: 6px; background: var(--bg-2); border: 1px solid var(--line-2); }
+.memory-body { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.memory-pane h4 { display: flex; align-items: baseline; gap: 6px; margin: 0 0 6px; font-size: 11px; font-weight: 600; color: var(--text-3); text-transform: uppercase; letter-spacing: .04em; }
+.memory-pane h4 .count { align-self: center; }
+.memory-sum { margin-left: auto; text-transform: none; letter-spacing: 0; font-weight: 400; font-size: 11px; text-align: right; }
+.memory-cards { display: flex; flex-direction: column; gap: 6px; }
+.memory-card { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; border-radius: 6px; background: var(--bg-2); border: 1px solid var(--line); border-left: 3px solid var(--accent); font-size: 12px; }
+.memory-card-top { display: flex; align-items: baseline; gap: 8px; }
+.memory-card-top b { flex: 1; min-width: 0; color: var(--text); font-weight: 600; font-size: 12.5px; }
+.memory-src { flex: none; padding: 0 6px; border-radius: 8px; background: var(--line); color: var(--text-2); font-size: 10px; font-weight: 600; }
+.memory-src.user { background: rgba(245,165,36,.18); color: var(--accent); }
+.memory-src.simulation { background: rgba(108,180,255,.16); color: var(--info); }
+.memory-lesson { color: var(--text); }
+.memory-why { color: var(--text-2); }
+.memory-k { margin-right: 6px; color: var(--text-3); font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
+.memory-meta { color: var(--text-3); font-size: 11px; }
+.memory-meta code { font-size: 11px; }
+.memory-target-row { display: flex; gap: 6px; flex-wrap: wrap; }
+.memory-target-row .select { flex: 1 1 200px; min-width: 0; max-width: 100%; }
+.memory-trick .select { width: 100%; min-width: 0; }
+.memory-pane input[type="text"], .memory-pane input[type="search"], .memory-pane textarea { width: 100%; min-width: 0; background: var(--bg-2); border: 1px solid var(--line-2); border-radius: 6px; padding: 5px 8px; font-size: 12px; }
+.memory-pane input[type="text"], .memory-pane input[type="search"] { height: 28px; }
+.memory-pane textarea { display: block; resize: vertical; line-height: 1.45; }
+.memory-entry, .memory-editor { font-family: var(--mono); font-size: 11.5px !important; }
+.memory-card .memory-entry { background: var(--panel); }
+.memory-acts { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.memory-empty { color: var(--text-3); font-size: 12px; padding: 2px 2px 4px; }
+.memory-bar { display: flex; gap: 6px; margin-bottom: 8px; }
+.memory-bar input { flex: 1; }
+.memory-bar .btn { height: 28px; flex: none; }
+.memory-trick { display: flex; flex-direction: column; gap: 7px; padding: 9px 10px; margin-bottom: 10px; background: var(--bg-2); border: 1px solid var(--line-2); border-radius: 6px; }
+.memory-trick .field { gap: 3px; }
+.memory-trick .field input, .memory-trick .field textarea { background: var(--panel); }
+.memory-folder { margin: 10px 0 3px; font: 600 11px var(--mono); color: var(--text-3); }
+.memory-group:first-child .memory-folder { margin-top: 0; }
+.memory-file { margin-bottom: 3px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg-2); }
+.memory-file.open { border-color: var(--line-2); }
+.memory-file-row { display: flex; align-items: center; gap: 8px; width: 100%; padding: 5px 8px; background: none; border: 0; border-radius: 6px; cursor: pointer; text-align: left; font-size: 12px; color: var(--text-2); }
+.memory-file-row:hover { color: var(--text); background: var(--panel-2); }
+.memory-file-row .name { flex: none; max-width: 62%; font-family: var(--mono); font-size: 11.5px; color: var(--text); overflow-wrap: anywhere; }
+.memory-file-row .title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-3); font-size: 11.5px; }
+.memory-file-row .count { flex: none; margin-left: auto; }
+.memory-file.open .memory-file-row { border-radius: 6px 6px 0 0; }
+.memory-file-body { padding: 6px 10px 10px; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 6px; }
+.memory-file-acts { display: flex; align-items: center; gap: 6px; }
+.memory-path { min-width: 0; color: var(--text-3); }
+.memory-doc { font-size: 12px; color: var(--text); }
+.memory-doc .md-h { margin-top: 10px; color: var(--text); }
+.memory-doc .md-h:first-child { margin-top: 0; }
+.memory-doc ul { padding-left: 16px; }
+.memory-doc li { color: var(--text-2); }
+.memory-doc strong { color: var(--text); font-weight: 600; }
+.memory-hits { display: flex; flex-direction: column; gap: 6px; }
+.memory-hit { display: flex; flex-direction: column; gap: 3px; padding: 6px 9px; border-radius: 6px; background: var(--bg-2); border: 1px solid var(--line); }
+.memory-hit.open { border-color: var(--line-2); }
+.memory-hit-top { display: flex; align-items: baseline; gap: 8px; }
+.memory-hit-title { flex: 1; min-width: 0; padding: 0; background: none; border: 0; cursor: pointer; text-align: left; font-weight: 600; font-size: 12px; color: var(--text); }
+.memory-hit-title::before { content: "›"; display: inline-block; width: 10px; color: var(--text-3); transition: transform .15s; }
+.memory-hit.open .memory-hit-title::before { transform: rotate(90deg); }
+.memory-hit-file { flex: none; max-width: 48%; padding: 0; font-family: var(--mono); font-size: 10.5px; text-align: right; overflow-wrap: anywhere; }
+.memory-hit .memory-doc { padding-left: 10px; }
+.memory-pane mark { background: rgba(245,165,36,.28); color: inherit; border-radius: 2px; }
+.memory-warn { color: var(--warn); font-size: 11.5px; }
+/* lessons waiting for Filip: the tab's count stands out a little */
+.tab #memoryCount { background: rgba(245,165,36,.18); color: var(--accent); }
+/* "Book · read mill/face-milling.md": the Console agent (or read_book) opened a file of the shop book */
+.book-line { font-size: 11px; color: var(--text-3); padding-left: 1px; overflow-wrap: anywhere; }
+.book-line.failed { color: var(--err); opacity: .85; }
 
 /* ---------- measuring in the view ---------- */
 .measure-chip { font: inherit; font-size: 11px; }
@@ -468,7 +551,8 @@ table.tools .src.reg { color: var(--accent); }
 .toast { position: fixed; bottom: 70px; left: 50%; transform: translateX(-50%); z-index: 50; background: #26303c; border: 1px solid var(--line-2); padding: 8px 14px; border-radius: 8px; box-shadow: 0 10px 30px rgba(0,0,0,.5); font-size: 12.5px; }
 
 /* ---------- Settings → Hide Claude: nothing Claude-related on screen ---------- */
-body.no-claude #claudeStatus, body.no-claude .tab[data-tab="claude"], body.no-claude .tab-panel[data-panel="claude"], body.no-claude .ask-fix { display: none !important; }
+body.no-claude #claudeStatus, body.no-claude .tab[data-tab="claude"], body.no-claude .tab-panel[data-panel="claude"], body.no-claude .ask-fix,
+body.no-claude .tab[data-tab="memory"], body.no-claude .tab-panel[data-panel="memory"], body.no-claude #consoleAgentField { display: none !important; }
 
 /* ---------- Claude panel hidden (wide screens; narrow ones have the drawer below) ---------- */
 @media (min-width: 1181px) {
