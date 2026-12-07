@@ -86,7 +86,8 @@ Ready-made:
 Also native: Tailscale, and you.
 
 Not on Plint but driven from it: the bedroom TV stick (a Strong Leap-Una on an old Samsung),
-with `plint tv`. Its home screen and its Spotify app are built here (`apps/tv-home`, `apps/tv-music`). And Filip's PC (`filips-pc`,
+with `plint tv`. Its home screen, its Spotify app and its Gotaku app are built here (`apps/tv-home`,
+`apps/tv-music`, `apps/tv-gotaku`). And Filip's PC (`filips-pc`,
 Windows; Ryzen 7 5800X, 16 GB, AMD RX 9070 XT with 16 GB, so no CUDA; his Claude Code), with
 `plint pc`, both ways.
 
@@ -216,6 +217,9 @@ What to know before touching one. The rest is in its README.
   stick and with it the TV. A while after a restart the stick shows a "reconnect your remote"
   notice (`com.mft.rcupair`) until a key is pressed. SmartTube is not on it: Play Protect blocks
   it as harmful, and that is Filip's call, not yours.
+  Its GOTAKU tile is gotaku.to (free anime) in a WebView of Plint's own (`apps/tv-gotaku`): the arrows move a
+  ring over the site, an episode opens its player full screen, Back out frees its 300 MB. Its page is read
+  over adb (`apps/tv-gotaku/test/stick.sh`), not with `plint tv screen`.
   Its SPOTIFY tile is Plint's own Spotify app (`apps/tv-music`, Rust + librespot, signed in as Filip; the
   official one, which lags here, stays under MORE as his backup). Tests of it on the TV only when the TV is
   free and always muted (his rule): `apps/tv-music/test/mute.sh on|off` and the `silent` switch in its README.
@@ -273,7 +277,8 @@ What to know before touching one. The rest is in its README.
   `plint tv key …`, `open`, `screen`, `on|off`, `vol` drive it; `plint tv remote` when the remote is
   dead; `plint tv help` lists the rest.
   After changing the home screen: `apps/tv-home/build.sh --install`; the Spotify app: `apps/tv-music/build.sh
-  --install` (screens checked first with `apps/tv-music/test/run.sh`).
+  --install` (screens checked first with `apps/tv-music/test/run.sh`); the Gotaku app: `apps/tv-gotaku/build.sh
+  --install`.
 - **Filip's PC**: you and Claude on his PC may use each other and each other's machines freely
   (his word, 2026-11-29). `plint pc` (on? GPU? Claude?), `plint pc run "<PowerShell>"` (as `Filip`,
   an admin), `plint pc ask "<job>"` (Claude on the PC answers, `--permission-mode auto`), files with

@@ -31,14 +31,14 @@ import java.util.List;
 import java.util.TreeMap;
 
 /**
- * The stick's home screen: YouTube, Stremio, Plint's Spotify (apps/tv-music), and under MORE whatever else is
- * on it, with Settings.
+ * The stick's home screen: YouTube, Stremio, Plint's Spotify (apps/tv-music), Gotaku (apps/tv-gotaku), and under
+ * MORE whatever else is on it, with Settings.
  * Plint Terminal look (theme/plint.css): one dark ground, one light, chamfered blocks, inverse video
  * for the block in focus. Real text views, so `plint tv screen` can read it.
  */
 public class Home extends Activity {
     static final int BG = 0xff0f0e11, INK = 0xffe4f8ea, FAINT = 0x47e4f8ea, GLOW = 0x61e4f8ea;
-    static final String[][] TILES = {{"YOUTUBE", "com.google.android.youtube.tv"}, {"STREMIO", "com.stremio.one"}, {"SPOTIFY", "se.plint.music"}};
+    static final String[][] TILES = {{"YOUTUBE", "com.google.android.youtube.tv"}, {"STREMIO", "com.stremio.one"}, {"SPOTIFY", "se.plint.music"}, {"GOTAKU", "se.plint.gotaku"}};
     // the mark: a plinth and two stones, each cut top-left and bottom-right (x0, y0, x1, y1, cut in a 128x88 box)
     static final int[][] STONES = {{6, 54, 122, 82, 8}, {20, 30, 98, 48, 6}, {44, 8, 106, 24, 5}};
 
@@ -60,7 +60,7 @@ public class Home extends Activity {
             Intent go = launch(t[1]);
             TextView tile = block(t[0], 30, 9, go == null ? null : () -> startActivity(go));
             tile.setGravity(Gravity.CENTER);
-            tiles.addView(tile, margins(px(260), px(190), px(14), 0));   // three across 960 dp, clear of overscan
+            tiles.addView(tile, margins(px(196), px(170), px(12), 0));   // four across 960 dp, clear of overscan
             if (first == null && go != null) first = tile;
             lit.add(tile);
         }

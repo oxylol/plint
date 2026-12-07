@@ -10,8 +10,8 @@ switched off on the stick, so the Home button lands here.
 
 ## What is in it
 
-- **Three tiles**, YOUTUBE, STREMIO and SPOTIFY (Plint's own, `apps/tv-music`; the official Spotify app stays
-  under MORE as a backup). OK opens the app. A tile whose app is not on the stick stays dim.
+- **Four tiles**, YOUTUBE, STREMIO, SPOTIFY (Plint's own, `apps/tv-music`; the official Spotify app stays
+  under MORE as a backup) and GOTAKU (gotaku.to made to work with the remote, `apps/tv-gotaku`). OK opens the app. A tile whose app is not on the stick stays dim.
 - **MORE**, under the tiles: Settings first, then every other TV app on the stick by name (and any app
   he has put on himself that is not made for a TV). Back returns to the tiles.
 - **The look** is Plint Terminal (`theme/plint.css`): the ground `#0f0e11`, the one light `228,248,234`,
