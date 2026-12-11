@@ -80,6 +80,7 @@ Ready-made:
 | stremio | 8095 | Stremio | stack `media` |
 | spider | 5260 | SpiderFoot: OSINT scans (README in `stacks/spider`) | stack `spider` |
 | tfwr | (static) | TFWR map: `docs/` of Filip's Farmer Was Replaced project, published by each `git push server master` from the PC to `data/tfwr/tfwr-tools.git` (`scripts/tfwr-post-receive`) | files served by Caddy |
+| travmodellen | (static) | Travmodellen: the trotting-model dashboard, a clone of the private repo oxylol/travmodellen-site (read-only deploy key `~/.ssh/travmodellen_deploy`) in `data/travmodellen/site`, pulled every 5 min by `plint-travmodellen.timer`; another Claude pushes its `data/*.json` | files served by Caddy |
 | games | 8080 | AMP game servers | native, user `amp` |
 | host | 9090 | Cockpit | native |
 
