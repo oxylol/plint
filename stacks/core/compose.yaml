@@ -28,6 +28,8 @@ services:
       - ../../data/theme:/srv/plint-data:ro
       # The TFWR map: docs/ of each push from the PC (scripts/tfwr-post-receive).
       - ../../data/tfwr:/srv/tfwr:ro
+      # Travmodellen: a clone of oxylol/travmodellen-site, pulled every 5 min (plint-travmodellen.timer).
+      - ../../data/travmodellen:/srv/travmodellen:ro
       - ../../data/caddy/data:/data
       - ../../data/caddy/config:/config
     healthcheck:

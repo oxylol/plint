@@ -66,6 +66,7 @@
     ["stremio", "stremio", "Stremio", 8095],
     ["spiderfoot", "spider", "SpiderFoot", 5260],
     ["tfwr", "tfwr", "TFWR map", ""],
+    ["travmodellen", "travmodellen", "Travmodellen", ""],
     "HEALTH",
     ["kuma", "status", "Status", 3001],
     ["adguard", "dns", "AdGuard", 3000],

@@ -217,6 +217,19 @@
 		file_server
 	}
 
+	@travmodellen host travmodellen.{$DOMAIN}
+	handle @travmodellen {
+		# Travmodellen: the trotting-model dashboard, a clone of oxylol/travmodellen-site
+		# (data/travmodellen/site) pulled every 5 min by plint-travmodellen.timer. Static, own look;
+		# the page re-reads data/*.json every 5 minutes, so those are never cached.
+		root * /srv/travmodellen/site
+		@trav_data path /data/*
+		header @trav_data Cache-Control "no-cache"
+		file_server {
+			hide .git README.md
+		}
+	}
+
 	@spider host spider.{$DOMAIN}
 	handle @spider {
 		# SpiderFoot (stack spider): OSINT scans. Ready-made, its own look, no login.

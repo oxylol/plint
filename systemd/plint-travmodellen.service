@@ -1,0 +1,9 @@
+[Unit]
+Description=Plint · pull the Travmodellen dashboard from GitHub
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=plint
+ExecStart=/usr/bin/git -C /opt/plint/data/travmodellen/site pull --ff-only -q
