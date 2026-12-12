@@ -1,0 +1,17 @@
+[Unit]
+Description=Plint · Travmodellen pool logger: re-score upcoming rounds in shadow/ every 15 min and log ratio vs pool size
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=plint
+WorkingDirectory=/mnt/storage/plint/travmodellen
+# Two refreshes peak at about 0.5 GB; keep it from crowding the other stacks.
+MemoryHigh=1G
+MemoryMax=1500M
+Nice=15
+CPUWeight=30
+IOSchedulingClass=idle
+TimeoutStartSec=20min
+ExecStart=/usr/bin/flock /mnt/storage/plint/travmodellen/data/.job.lock /bin/bash /opt/plint/scripts/travmodellen-poollog.sh

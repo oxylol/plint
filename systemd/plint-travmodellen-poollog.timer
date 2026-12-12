@@ -1,0 +1,10 @@
+[Unit]
+Description=Plint · Travmodellen pool logger, every 15 min at :02/:17/:32/:47, 08-23 Stockholm
+
+[Timer]
+OnCalendar=*-*-* 08..23:02/15:00 Europe/Stockholm
+AccuracySec=1min
+Persistent=false
+
+[Install]
+WantedBy=timers.target
