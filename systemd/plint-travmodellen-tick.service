@@ -21,4 +21,4 @@ CPUWeight=50
 IOSchedulingClass=best-effort
 IOSchedulingPriority=7
 TimeoutStartSec=10min
-ExecStart=/mnt/storage/plint/travmodellen/venv/bin/python -I app/bin/plint_tick.py
+ExecStart=/usr/bin/flock /mnt/storage/plint/travmodellen/data/.job.lock /mnt/storage/plint/travmodellen/venv/bin/python -I app/bin/plint_tick.py
