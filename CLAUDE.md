@@ -81,6 +81,7 @@ Ready-made:
 | spider | 5260 | SpiderFoot: OSINT scans (README in `stacks/spider`) | stack `spider` |
 | tfwr | (static) | TFWR map: `docs/` of Filip's Farmer Was Replaced project, published by each `git push server master` from the PC to `data/tfwr/tfwr-tools.git` (`scripts/tfwr-post-receive`) | files served by Caddy |
 | travmodellen | (static) | Travmodellen: the trotting-model dashboard, a clone of the private repo oxylol/travmodellen-site (read-only deploy key `~/.ssh/travmodellen_deploy`) in `data/travmodellen/site`, pulled every 5 min by `plint-travmodellen.timer`; another Claude pushes its `data/*.json` | files served by Caddy |
+| (none) | (none) | Travmodellen live job, side by side since 2026-12-12: branch `pipeline` of the same repo in `/mnt/storage/plint/travmodellen/app` (models in `state/`, trained weekly on Filip's PC), venv and data beside it; `plint-travmodellen-live.timer` (hourly :05, 10–21 Stockholm, `auto.py`) and `plint-travmodellen-tick.timer` (every 5 min, 09–23:55, `plint_tick.py`) score upcoming rounds, paper bets only, and publish to `…/travmodellen/staging`, NOT the served site | native timers, user `plint` |
 | games | 8080 | AMP game servers | native, user `amp` |
 | host | 9090 | Cockpit | native |
 

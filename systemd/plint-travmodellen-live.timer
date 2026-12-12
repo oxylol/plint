@@ -1,0 +1,8 @@
+[Unit]
+Description=Plint · Travmodellen live job hourly at :05, 10:05-21:05 Stockholm
+
+[Timer]
+OnCalendar=*-*-* 10..21:05:00 Europe/Stockholm
+
+[Install]
+WantedBy=timers.target

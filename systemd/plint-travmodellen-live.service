@@ -1,0 +1,24 @@
+[Unit]
+Description=Plint · Travmodellen live job: streck snapshots, settle rounds, refresh before each round
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=plint
+Environment=HORSE_DATA=/mnt/storage/plint/travmodellen/data
+Environment=STATE=/mnt/storage/plint/travmodellen/app/state
+Environment=DASH=/mnt/storage/plint/travmodellen/data/dash
+Environment=PY=/mnt/storage/plint/travmodellen/venv/bin/python
+# Staging only, side by side: the served site (data/travmodellen/site) is still the GitHub pull.
+Environment=SITE_DATA=/mnt/storage/plint/travmodellen/staging
+WorkingDirectory=/mnt/storage/plint/travmodellen
+# One refresh peaks at about 0.5 GB; keep it from crowding the other stacks.
+MemoryHigh=1G
+MemoryMax=1500M
+Nice=10
+CPUWeight=50
+IOSchedulingClass=best-effort
+IOSchedulingPriority=7
+TimeoutStartSec=30min
+ExecStart=/mnt/storage/plint/travmodellen/venv/bin/python -I app/bin/auto.py

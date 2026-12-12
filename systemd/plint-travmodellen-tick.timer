@@ -1,0 +1,8 @@
+[Unit]
+Description=Plint · Travmodellen tick every 5 minutes, 09:00-23:55 Stockholm
+
+[Timer]
+OnCalendar=*-*-* 09..23:00/5:00 Europe/Stockholm
+
+[Install]
+WantedBy=timers.target
