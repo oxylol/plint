@@ -222,11 +222,18 @@
 		# Travmodellen: the trotting-model dashboard, a clone of oxylol/travmodellen-site
 		# (data/travmodellen/site) pulled every 5 min by plint-travmodellen.timer. Static, own look;
 		# the page re-reads data/*.json every 5 minutes, so those are never cached.
-		root * /srv/travmodellen/site
-		@trav_data path /data/*
-		header @trav_data Cache-Control "no-cache"
-		file_server {
-			hide .git README.md
+		# /data/* is the live job output (data/travmodellen/site_data, written by
+		# plint-travmodellen-live/-tick); everything else is page code from the git clone.
+		handle_path /data/* {
+			root * /srv/travmodellen/site_data
+			header Cache-Control "no-cache"
+			file_server
+		}
+		handle {
+			root * /srv/travmodellen/site
+			file_server {
+				hide .git README.md
+			}
 		}
 	}
 
