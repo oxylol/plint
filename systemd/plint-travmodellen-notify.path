@@ -1,0 +1,10 @@
+[Unit]
+Description=Plint · Travmodellen: watch the published rounds for a new bet
+
+[Path]
+# publish.sh replaces rounds.json by a rename; that counts as a change here
+PathChanged=/opt/plint/data/travmodellen/site_data/rounds.json
+Unit=plint-travmodellen-notify.service
+
+[Install]
+WantedBy=paths.target

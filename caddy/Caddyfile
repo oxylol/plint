@@ -220,10 +220,12 @@
 	@travmodellen host travmodellen.{$DOMAIN}
 	handle @travmodellen {
 		# Travmodellen: the trotting-model dashboard, a clone of oxylol/travmodellen-site
-		# (data/travmodellen/site) pulled every 5 min by plint-travmodellen.timer. Static, own look;
-		# the page re-reads data/*.json every 5 minutes, so those are never cached.
-		# /data/* is the live job output (data/travmodellen/site_data, written by
-		# plint-travmodellen-live/-tick); everything else is page code from the git clone.
+		# (data/travmodellen/site) pulled every 5 min by plint-travmodellen.timer. Static; the page
+		# is in Plint Terminal and links /_plint/plint.css and plint.js itself (no injection here),
+		# so theme-files only has to serve them. The page re-reads data/*.json every 5 minutes,
+		# so those are never cached. /data/* is the live job output (data/travmodellen/site_data,
+		# written by plint-travmodellen-live/-tick); everything else is page code from the git clone.
+		import theme-files
 		handle_path /data/* {
 			root * /srv/travmodellen/site_data
 			header Cache-Control "no-cache"
@@ -232,7 +234,7 @@
 		handle {
 			root * /srv/travmodellen/site
 			file_server {
-				hide .git README.md
+				hide .git README.md tests
 			}
 		}
 	}

@@ -1,0 +1,8 @@
+[Unit]
+Description=Plint · Travmodellen: push to the phone when a round becomes a bet, its coupon changes, or it stops being one
+
+[Service]
+Type=oneshot
+User=plint
+ExecStart=/usr/bin/python3 -I /opt/plint/scripts/travmodellen-notify.py
+TimeoutStartSec=2min
