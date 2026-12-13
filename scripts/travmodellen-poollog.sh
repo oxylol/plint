@@ -9,8 +9,8 @@ export HORSE_DATA=$B/shadow STATE=$B/app/state DASH=$B/shadow/dash PY=$B/venv/bi
 unset SITE_DATA
 mkdir -p "$HORSE_DATA"
 cd "$B"
-bash app/bin/refresh_lean.sh >"$HORSE_DATA/last_refresh.log" 2>&1 || echo "refresh_lean failed" >&2
-bash app/bin/refresh45_lean.sh >"$HORSE_DATA/last_refresh45.log" 2>&1 || echo "refresh45_lean failed" >&2
+bash app/bin/refresh_lean.sh >"$HORSE_DATA/last_refresh.log" 2>&1 || { echo "refresh_lean failed" >&2; tail -5 "$HORSE_DATA/last_refresh.log" >&2; }
+bash app/bin/refresh45_lean.sh >"$HORSE_DATA/last_refresh45.log" 2>&1 || { echo "refresh45_lean failed" >&2; tail -5 "$HORSE_DATA/last_refresh45.log" >&2; }
 "$PY" -I - <<'PY'
 import json, os, datetime as dt
 H=os.environ["HORSE_DATA"]; now=dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"); n=0
