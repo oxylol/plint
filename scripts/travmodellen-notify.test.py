@@ -66,6 +66,25 @@ rw("horses", flip); check("coupon changed", run(), ["New coupon"])
 check("published again, unchanged", run(), [])
 setv("Skip"); check("no longer a bet", run(), ["No longer a bet"])
 check("published again, unchanged", run(), [])
+# rounds the model could not score (a monte leg): no verdict, no coupon, cost 0 or empty; never pushed, never a crash
+def unscored(cost):
+    def add(rs):
+        rs[:] = [r for r in rs if not r["game"].startswith("NS_")]
+        for i, c in enumerate(cost):
+            rs.append(dict(game=f"NS_{i}", type="V65", track="Jarlsberg", start=start, verdict="Not scored", reason="a monté leg (avd 1); the model only rates trotting",
+                           not_scored="Yes", exp_return_pct=None, cost_kr=c, rows=0 if c is not None else None, row_price_kr=1.0, pool_pct_of_normal=None))
+    rw("rounds", add)
+setv("Play"); unscored([0, None])
+check("a bet with not-scored rounds beside it (cost 0 and empty)", run(), ["Bet"])
+check("published again, unchanged", run(), [])
+setv("Not scored"); rw("rounds", lambda rs: [r.update(cost_kr=None, exp_return_pct=None) for r in rs if r["game"] == game])
+check("the bet cannot be scored at a re-score: quiet, the last push stands", run(), [])
+st = json.load(open(state))["rounds"]
+ok = st.get(game, {}).get("verdict") == "Play" and not any(g.startswith("NS_") for g in st)
+fails += not ok
+print(("ok  " if ok else "FAIL") + " not-scored rounds leave the notifier's memory as it was")
+rw("rounds", lambda rs: [r.update(verdict="Play", cost_kr=480.0, exp_return_pct=130) for r in rs if r["game"] == game])
+check("scored again with the same coupon: still quiet", run(), [])
 setv("Play"); rw("rounds", lambda rs: [r.update(start=(now - timedelta(minutes=5)).strftime("%Y-%m-%dT%H:%M:00")) for r in rs if r["game"] == game])
 check("a bet that has already started", run(), [])
 shutil.rmtree(tmp)

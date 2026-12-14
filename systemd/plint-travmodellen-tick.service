@@ -2,6 +2,8 @@
 Description=Plint · Travmodellen tick: re-score a round 8-14 minutes before its start
 After=network-online.target
 Wants=network-online.target
+# A crash, time-out or out-of-memory: one push per failure streak (the job clears it when it runs again)
+OnFailure=plint-travmodellen-failed@tick.service
 
 [Service]
 Type=oneshot
@@ -12,6 +14,9 @@ Environment=DASH=/mnt/storage/plint/travmodellen/data/dash
 Environment=PY=/mnt/storage/plint/travmodellen/venv/bin/python
 # The site serves /data/* from here (Caddy, /srv/travmodellen/site_data); page code still comes from the 5-min GitHub pull.
 Environment=SITE_DATA=/opt/plint/data/travmodellen/site_data
+# Failures reach the phone through ntfy (app/bin/alert.py reads only NTFY_TOKEN from .env)
+Environment=ALERT_NTFY=http://127.0.0.1:8070/
+Environment=ALERT_ENV=/opt/plint/.env
 WorkingDirectory=/mnt/storage/plint/travmodellen
 # One refresh peaks at about 0.5 GB; keep it from crowding the other stacks.
 MemoryHigh=1G

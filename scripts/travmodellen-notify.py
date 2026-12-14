@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 # Plint · Travmodellen: a push to Filip's phone (ntfy, topic plint) when a round becomes a bet, when a bet's coupon
-# changes, and when it stops being one. Only real bets ("Play"); paper bets and skips stay quiet.
+# changes, and when it stops being one. Only real bets ("Play"); paper bets and skips stay quiet, and rounds the model
+# could not score ("Not scored": no verdict, no coupon) are passed over as if they were not there.
 # Run by plint-travmodellen-notify.path each time the live job publishes rounds.json to site_data; what it has
 # already said is kept in data/travmodellen/notify-state.json, so a republish never repeats a push.
 #
@@ -47,6 +48,13 @@ def parse(s):
         return datetime.fromisoformat(str(s)[:19])
     except (TypeError, ValueError):
         return None
+
+
+def num(v):
+    try:
+        return float(v)
+    except (TypeError, ValueError):
+        return 0.0
 
 
 def when(t, now):
@@ -108,12 +116,14 @@ def main():
         t = parse(r.get("start"))
         if not t or t <= now:
             continue                                   # started: nothing left to act on
+        if r.get("verdict") == "Not scored" or r.get("not_scored") == "Yes":
+            continue                                   # no verdict and no coupon: nothing to say, and what was said stands
         game, verdict = r["game"], r.get("verdict")
         lines = coupon([h for h in horses if h.get("game") == game])
         prev = seen.get(game) or {}
         name = f"{r['type']} {r['track']} {when(t, now)}"
         click = page + "#r/" + game if page else None
-        cost = f"{float(r['cost_kr']):,.0f} kr ({float(r['rows']):,.0f} rows x {float(r['row_price_kr']):g} kr)"
+        cost = f"{num(r.get('cost_kr')):,.0f} kr ({num(r.get('rows')):,.0f} rows x {num(r.get('row_price_kr')):g} kr)"
         sent = True
         if verdict == "Play" and prev.get("verdict") != "Play":
             sent = send(f"Bet: {name}", f"Expects {r['exp_return_pct']}% back on a {cost} coupon.\n" + "\n".join(lines)

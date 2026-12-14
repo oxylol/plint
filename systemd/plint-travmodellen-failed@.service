@@ -1,0 +1,12 @@
+[Unit]
+Description=Plint · Travmodellen: push to the phone that the %i job failed (once per failure streak)
+
+[Service]
+Type=oneshot
+User=plint
+Environment=HORSE_DATA=/mnt/storage/plint/travmodellen/data
+Environment=ALERT_NTFY=http://127.0.0.1:8070/
+Environment=ALERT_ENV=/opt/plint/.env
+WorkingDirectory=/mnt/storage/plint/travmodellen
+TimeoutStartSec=2min
+ExecStart=/mnt/storage/plint/travmodellen/venv/bin/python -I app/bin/alert.py fail crash:%i "Travmodellen: the %i job failed" "plint-travmodellen-%i.service failed (an error, a time-out or out of memory); journalctl -u plint-travmodellen-%i -n 50 says why. One push per failure streak; a line follows when it runs again."

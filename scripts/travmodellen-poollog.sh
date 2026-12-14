@@ -6,6 +6,9 @@
 set -e
 B=/mnt/storage/plint/travmodellen
 export HORSE_DATA=$B/shadow STATE=$B/app/state DASH=$B/shadow/dash PY=$B/venv/bin/python
+# The log needs only pool and streck: keep horse histories younger than 12 hours instead of asking ATG for every runner
+# each run (about 400 requests every 15 minutes before). Only this shadow run sets it; the live job fetches as before.
+export HORSE_MAX_AGE_H=12
 unset SITE_DATA
 mkdir -p "$HORSE_DATA"
 cd "$B"
@@ -24,3 +27,5 @@ with open(f"{H}/pool_log.jsonl","a") as out:
                 sel=[[h["number"] for h in l.get("horses",[]) if h.get("picked")] for l in r.get("legs",[])]))+"\n"); n+=1
 print("logged",n,"rounds")
 PY
+# a run that got this far closes a crash streak the unit's OnFailure hook opened (one line to the phone, if it pushed)
+HORSE_DATA=$B/data "$PY" -I app/bin/alert.py ok crash:poollog "the pool logger runs again" || true

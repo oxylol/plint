@@ -33,9 +33,11 @@ kopia policy set --global \
 # The server only schedules sources that already have a snapshot, so each one
 # needs a first snapshot. `snapshot list` succeeds even when empty: check output.
 # It runs detached because AMP can be 100+ GB.
-for src in /sources/plint-data /sources/plint.env /sources/amp; do
+for src in /sources/plint-data /sources/plint.env /sources/travmodellen /sources/amp; do
   docker exec kopia test -e "$src" 2>/dev/null || continue
   kopia policy set "$src" --snapshot-time=03:30 >/dev/null 2>&1 || true
+  # Travmodellen: the record and the streck snapshots matter; its Python venv (1.4 GB) can be rebuilt
+  [[ "$src" == /sources/travmodellen ]] && { kopia policy set "$src" --add-ignore /venv --add-ignore __pycache__ >/dev/null 2>&1 || true; }
   if [[ -z "$(kopia snapshot list "$src" 2>/dev/null)" ]]; then
     docker exec -d kopia kopia snapshot create "$src" && say "First snapshot of $src started in the background"
   fi

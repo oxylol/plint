@@ -2,10 +2,15 @@
 Description=Plint · Travmodellen pool logger: re-score upcoming rounds in shadow/ every 15 min and log ratio vs pool size
 After=network-online.target
 Wants=network-online.target
+# A crash, time-out or out-of-memory: one push per failure streak (the job clears it when it runs again)
+OnFailure=plint-travmodellen-failed@poollog.service
 
 [Service]
 Type=oneshot
 User=plint
+# Failures reach the phone through ntfy (app/bin/alert.py reads only NTFY_TOKEN from .env)
+Environment=ALERT_NTFY=http://127.0.0.1:8070/
+Environment=ALERT_ENV=/opt/plint/.env
 WorkingDirectory=/mnt/storage/plint/travmodellen
 # Two refreshes peak at about 0.5 GB; keep it from crowding the other stacks.
 MemoryHigh=1G

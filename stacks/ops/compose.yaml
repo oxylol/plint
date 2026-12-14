@@ -106,6 +106,10 @@ services:
       # install.sh in compose.override.yaml once AMP exists.
       - ../../data:/sources/plint-data:ro
       - ../../.env:/sources/plint.env:ro
+      # Travmodellen's live record lives on the array, outside data/: the ledger (snapshots, settled rounds, what the
+      # page showed), the streck snapshots (cannot be fetched again) and the shadow pool log. The venv is left out
+      # by the source's policy (scripts/kopia-setup.sh).
+      - /mnt/storage/plint/travmodellen:/sources/travmodellen:ro
     networks:
       - ops
 

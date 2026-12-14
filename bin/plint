@@ -229,7 +229,7 @@ cmd_sync() {
   for u in plint-theme-data.service plint-theme-data.timer plint-travmodellen.service plint-travmodellen.timer \
            plint-travmodellen-live.service plint-travmodellen-live.timer plint-travmodellen-tick.service plint-travmodellen-tick.timer \
            plint-travmodellen-poollog.service plint-travmodellen-poollog.timer \
-           plint-travmodellen-notify.service plint-travmodellen-notify.path; do
+           plint-travmodellen-notify.service plint-travmodellen-notify.path plint-travmodellen-failed@.service; do
     if ! cmp -s "$PLINT_DIR/systemd/$u" "/etc/systemd/system/$u"; then
       install -m 0644 "$PLINT_DIR/systemd/$u" /etc/systemd/system/
       units=1
@@ -269,7 +269,7 @@ cmd_update() {
 
 cmd_backup() {
   step "Backup"
-  for src in /sources/plint-data /sources/plint.env /sources/amp; do
+  for src in /sources/plint-data /sources/plint.env /sources/travmodellen /sources/amp; do
     docker exec kopia test -e "$src" 2>/dev/null || continue
     docker exec kopia kopia snapshot create "$src"
   done
