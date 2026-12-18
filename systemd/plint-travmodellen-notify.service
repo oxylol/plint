@@ -6,3 +6,7 @@ Type=oneshot
 User=plint
 ExecStart=/usr/bin/python3 -I /opt/plint/scripts/travmodellen-notify.py
 TimeoutStartSec=2min
+# Started every minute by the timer: keep systemd's own start and finish lines out of the journal, and what the
+# script says (each push, each failure) in it.
+SyslogLevel=notice
+LogLevelMax=notice

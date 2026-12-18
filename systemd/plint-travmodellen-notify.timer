@@ -1,0 +1,11 @@
+[Unit]
+Description=Plint · Travmodellen: look every minute by day, so a bet is pushed again every ten minutes until the start
+
+[Timer]
+# The .path unit starts the same service at once when the job publishes; this is for the repeats in between.
+OnCalendar=*-*-* 09..23:*:00
+AccuracySec=1s
+Unit=plint-travmodellen-notify.service
+
+[Install]
+WantedBy=timers.target
