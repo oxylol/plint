@@ -7,7 +7,7 @@
 #  bucket at each city's own hour. POLY_OFF below names the ones that are
 #  switched off. Source in apps/polybot (README there). Paper mode until
 #  POLY_PRIVATE_KEY + POLY_WALLET are in .env and POLY_LIVE=1. Its book
-#  lives in data/polybot; it pushes trades to the phone through ntfy.
+#  lives in data/polybot. Its pushes to the phone are off (NTFY_URL below).
 # ─────────────────────────────────────────────────────────────
 name: poly
 
@@ -24,8 +24,9 @@ services:
       TZ: ${TZ}
       DATA_DIR: /data
       PORT: 8000
-      # ntfy only listens on the host's loopback, so talk to it over the ops network.
-      NTFY_URL: http://ntfy:80/plint
+      # Pushes to the phone are off (Filip, 2026-12-19): with no address Polybot sends nothing. Back on:
+      # NTFY_URL: http://ntfy:80/plint (ntfy only listens on the host's loopback, so that is over the ops network).
+      NTFY_URL: ""
       NTFY_TOKEN: ${NTFY_TOKEN:-}
       # Account: leave empty to paper trade with public data only.
       POLY_PRIVATE_KEY: ${POLY_PRIVATE_KEY:-}

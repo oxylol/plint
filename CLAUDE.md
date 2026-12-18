@@ -138,7 +138,8 @@ What to know before touching one. The rest is in its README.
   stack names the ones switched off (since 2026-11-24 the proven losers: underdog, afternoon, collector, the week
   and month boards, credible, smart; since 2026-12-02 also edge and antimonth; their books stay; the README's
   "What runs" has the figures). Book in
-  `data/polybot`; its `research*` folders (8.5 GB of raw data) stay, on Filip's word.
+  `data/polybot`; its `research*` folders (8.5 GB of raw data) stay, on Filip's word. Its pushes to the phone
+  (trades, resolved markets, "Polybot problem") are off since 2026-12-19, his word: `NTFY_URL` is empty in the stack.
   `plint logs polybot` · one cycle with its reasoning: `docker exec polybot python -m polybot once` ·
   account check before going live: `… polybot check`.
   Real money: never set `POLY_LIVE=1` or raise a stake or daily budget unless Filip asks.
