@@ -1,0 +1,10 @@
+[Unit]
+Description=Plint · Travvault vault: pack yesterday's spool each night at 02:50 Stockholm (before Kopia's 03:30)
+
+[Timer]
+# 02:50 Stockholm is 00:50 UTC in summer and 01:50 in winter: always past the 00:30 UTC the packer waits for
+OnCalendar=*-*-* 02:50:00 Europe/Stockholm
+Persistent=true
+
+[Install]
+WantedBy=timers.target

@@ -107,4 +107,191 @@ Never point a scratch run at the live spool or state.
 
 ## Vault
 
-(agent B)
+Rust, `vault/` (one binary, `travvault`). The store of everything the collector fetched and of the PC's
+2012–2026 download, in a format written for ATG's JSON: **every document comes back byte for byte** (same
+sha256, same file name, same modification time). The PC download takes about half of what `xz -9e` needs; the
+spool days measured so far a quarter to a third less than xz (numbers below).
+
+**Where things live**
+
+| what | where |
+|---|---|
+| the store (final, checked files only; never rewritten; in Kopia's nightly backup) | `/opt/plint/data/travmodellen/vault/` |
+| · the PC download, cal + games + races by year | `archive/<year>.tvlt` (a block per quarter) |
+| · the PC download, horse careers by id | `horses/<lo>-<hi>.tvlt` (100,000 ids a file, a block per 25,000) |
+| · the spool, a file per UTC day | `spool/<year>/<day>.tvlt` |
+| staging (packing writes here, then `promote`/`nightly` moves checked files in) | `/mnt/storage/plint/travmodellen/vault-stage/out/` |
+| the plain day folders, kept 30 days after packing (Filip was told: in case the format has a fault) | `/mnt/storage/plint/travmodellen/vault-spool/<day>.tar.zst` |
+| the program the timer runs | `apps/travvault/vault/deploy/travvault` (`vault/build.sh`) |
+
+**Use** (Filip sees no page; Claude runs these when he asks)
+
+```
+V=apps/travvault/vault/deploy/travvault
+$V status                          documents by kind, days covered, missing days, size, ratio, last write, per-day requests
+$V verify [FILE|DIR]               decode every document and check its sha256 (default: the whole store); exit 1 on any fault
+$V export DEST --day 2026-12-20    the original files of a day (spool folder layout, or the PC layout for archive days)
+$V export DEST --id V75_2026-12-20_5_5   every snapshot of one document;  --kind start;  --all
+$V csv 2026-12-20_5_3 [--out F]    one race (or round: V75_...): streck, win and place odds, pools, per start, per fetch
+$V pack DIR                        an import folder (cal/ games/ races/ horses/) or a spool day: packed and checked into the stage
+$V promote                         staged files into the store (checked again before and after; never over a file)
+$V nightly [--dry]                 what the timer does (below)
+apps/travvault/vault/build.sh [--test]   build deploy/travvault; --test: cargo test + test/run.sh
+TV_DUMP=1 $V pack DIR --stage /tmp/x     also prints the 60 biggest streams (for work on the format)
+```
+
+`csv` columns: `t_utc` (when the fetch answered), `age_s` and `as_of_utc` (Varnish's age of the answer from the
+index line, and `t - age`: the moment the figures show, see "Collector"), `doc`, `same` (1: the fetch returned the same body as before),
+`race`, `start`, `horse`, `scratched`, `streck_pct` (the round's betDistribution, %), `win_odds`, `place_min_odds`,
+`place_max_odds`, `win_pool_kr`, `place_pool_kr`, `round_pool_kr`, `pool_timestamp` (ATG's own time of the pool
+figures). Odds and kronor are ATG's integers / 100. It reads the race day and the UTC days either side, from the store
+and from spool days not packed yet.
+
+**Nightly** (`plint-travvault-pack.timer`, 02:50 Stockholm, before Kopia's 03:30; `systemd/plint-travvault-pack.*`):
+every spool day folder whose UTC date has passed (and is 30 minutes into the next, its index quiet for 10 minutes) is
+packed into the stage, read back and checked, copied into the store (compared, renamed, checked again there), then
+the folder becomes `<day>.tar.zst` beside it (GNU tar, pax, nanosecond mtimes; read back and compared file by file
+before the folder is removed). A `.tar.zst` is removed 31 days after its day, and only if that day is in the store.
+It moves nothing if that would leave less than 10 GB free on the root disk. `journalctl -u plint-travvault-pack`
+says what it did; a fault leaves the day folder in place and the unit failed (`status` then lists the day as closed
+but not packed).
+
+### The format
+
+A reader can be written from this; the code is `vault/src` (`file.rs`, `codec.rs`, `spoolidx.rs`, `json.rs`).
+Varints are LEB128; signed ones zigzag (`(v << 1) ^ (v >> 63)`). "bytes" = varint length + the bytes.
+
+**File** (`.tvlt`): `TRVVLT` + u16le format version (1) · blocks back to back · the index · a 72-byte footer:
+u64le index offset, u64le index stored length, u64le index raw length, u8 index codec, 7 zero bytes, sha256 of every
+byte before the footer, `TRVVEND\0`. Written to a temporary name, read back from disk with every document decoded
+and checked, then renamed; never opened for writing again.
+
+**Compressors** (codec byte): 0 stored · 1 a zstd frame (window ≤ 2^27) · 2, 3, 4 an LZMA (`.lzma`, LZMA1) stream
+without its 13-byte header, which is always: properties byte `(pb*5+lp)*9+lc` with (lc,lp,pb) = (3,0,2), (0,0,0),
+(1,0,0) for codec 2, 3, 4; dictionary size u32le = the raw length rounded up to a power of two, kept within
+64 KiB..64 MiB; eight 0xFF bytes (size unknown, end marker). Put the header back and any LZMA decoder reads it.
+
+**Index** (decompressed): u8 1 · bytes `info` (JSON: where the file came from, and for a spool day its counts:
+requests, new bodies, unchanged, not-200, odd lines, extra files, first and last time, longest pause) · varint kinds,
+each bytes (`cal`, `game`, `race`, `start`, `comments`, `horse`, `_index`, `_extra`, ...) · varint blocks, each:
+varint offset, varint length, varint document count, sha256 of the block's bytes · varint documents, then one
+column after another for all documents in file order: kind (u8 index), method (u8: 0 shredded, 1 stored as it is,
+2 the spool's index.jsonl), length (varint), fetch time in ns (zigzag difference to the previous document's),
+mtime in ns (zigzag difference to its fetch time), id (bytes), path in the source layout (bytes), sha256 (32 bytes).
+Block 0 holds the first count documents, and so on.
+
+**Spool index block** (one document, method 2, always the last block): u8 2 · varint raw length · codec-2 payload.
+The payload: varint lines, then six byte strings: flags, times, numbers, strings, hashes, raw lines. Per line a flag
+word (varint): bit 0 a parsed line (else the next raw line follows as it is; bit 20 = the file's last line, without
+newline); bits 1-5 sha256, file, same_as, age, err present; bits 6-12 kind, id, url, bytes, sha256, file, same_as
+written out because they were not as predicted. Then the time as a zigzag step in seconds; numbers in this order:
+for a predicted same_as how many bodies back it is, the kind (if written: 0 = new, its name in strings; k = the k-th
+new one), status, bytes (if written), age; strings: kind, id, url, file, same_as, err (each only if written);
+hashes: 1 + 32 bytes, or 0 + bytes if the text was not 64 lowercase hex. A `file` line is predicted from the next
+body in the file (kind, id, length, sha256, path) and moves on to the one after only if it was that body; a `same_as`
+line from an earlier body; the url follows from kind and id (`https://www.atg.se/services/racinginfo/v1/api/` +
+`calendar/day/<id>`, `games/<id>`, `races/<id>`, `races/<id>/comments`, `races/<race>/start/<n>`). The line is
+written back in the collector's order `{"t","kind","id","url","status","bytes"[,"sha256"][,"file"][,"same_as"][,"age"][,"err"]}`
+with no spaces; a line that does not come back exactly so is stored as a raw line.
+
+**Codec block**: u8 1 · u16le option bits (0 refs, 1 ids, 2 dict, 3 digits, 4 decimal, 5 sib, 6 derived, 7 gstr;
+the files written so far use 0,1,2,3,4,6,7) · u8 grouping · u8 codec choice (writer's notes only) · varint sections,
+each: varint raw length, u8 codec, bytes. Section 0 is the table: varint paths, each varint parent+1 (0 none) and a
+step (u8 0 + u8 kind index = a kind's root; 1 + bytes = object key; 2 = array element); varint streams, each:
+varint path+1 (0 = per-document streams), u8 stream kind, u8 transform (0 zigzag varints, 1 the same of the
+differences between neighbours), varint count (values; bytes for byte streams), varint byte length, varint group.
+Sections 1.. are the groups (group g = section g+1): their streams back to back in table order. A byte stream's item
+lengths are the int stream of kind +64 at the same path.
+
+Documents are decoded in block order with the index's kind, id and method. Method 1: the next item of byte stream
+32 (RAW) at path 0. Method 0: int 30 (style: bit 0 Python's `", "`/`": "` instead of compact, bit 1 whitespace before
+and after follows as two items of byte stream 31), then the root's tag (int 5 at the kind's root path) and the value
+with `r` = the previous document of the same kind and id in this block (refs). Paths get numbers in the order the
+walk first visits them (the table says the same; a reader can check). Tags: 0 null, 1 bool, 2 integer (exactly
+i64's text), 3 other number, 4 string, 5 array, 6 object. Per value at path P with earlier version `r`:
+
+- bool: `r` bool → int 7 is xor with it; else int 6. Integer: `r` integer → int 9 is the difference; else int 8.
+- other number: `r` number → int 10 (0 = same text). Then int 11: 0 = byte stream 13 holds the text; else
+  f-1 = 2·decimals + sign, int 12 = the digits without the point (`-0.0349` = sign 1, 4 decimals, 349).
+- string (the raw bytes between the quotes, escapes as sent): `r` string → int 14: 0 same, 2 same template as `r`
+  with int 21 differences of the digit runs and int 20 leading zeros, 1 coded fresh. Fresh (dict): int 15: k>0 is
+  the k-th string seen at P (first-seen order); 0 = new, added to the list. Then (digits) int 17: 0 = byte stream 16
+  holds it; 1 = a new template (byte stream 18; 0xFF marks a run of up to 18 digits), k ≥ 2 = template k-2 of P;
+  per run int 19 = value minus the same run of the last string with that template at P (or 0) and int 20 = its
+  leading zeros.
+- array: `r` array → int 4 = length difference, else int 3 = length. Elements at path P+[]: int 5 = tag, then the
+  element with `r[i]`.
+- object: int 1 = shape: 0 = keys and tags as `r`; k ≥ 1 = shape k-1 of P, and if k-1 is new its definition is the
+  next item of byte stream 2 (varint fields, each u8 tag + bytes key). If a field is `id` (its first `id`, integer or
+  string) it is decoded first (with `r`'s `id`); then `r` becomes the last object decoded with that id and the same
+  last key name (`horse`, `starts[]`, ...), or with no such object and a string id, the last object with that id
+  under any name. With no id and no `r` (derived), the object-valued fields are decoded first and the first of them
+  that has an id names this object (`r` = the last object so named under this key name): a career record is known by
+  its race. Then the other fields in order, each with `r`'s first field of the same key.
+
+### Measurements
+
+(2026-12-19.) The bar is `tar` of the same files, then `zstd -19 --long=27` or `xz -9e` (one thread each). Vault sizes
+are whole files: the documents plus the index (name, kind, id, fetch time, mtime and a 32-byte sha256 per document)
+and the checksums. Nothing is dropped or rounded.
+
+| data | files | raw | zstd -19 --long=27 | xz -9e | vault | xz ÷ vault |
+|---|---:|---:|---:|---:|---:|---:|
+| PC download: calendars (packed on their own) | 5,458 | 349.5 MB | 11.12 MB | 8.27 MB | 4.09 MB | 2.0 |
+| PC download: cards (`games`, on their own) | 29,140 | 5.42 GB | 209.9 MB | 183.7 MB | 99.1 MB | 1.85 |
+| PC download: races (on their own) | 226,342 | 5.88 GB | 217.2 MB | 181.7 MB | 157.1 MB | 1.16 |
+| PC download: horse careers (as stored) | 60,183 | 791.8 MB | 36.65 MB | 30.88 MB | 24.88 MB | 1.24 |
+| **PC download, all of it as stored** (cal+cards+races in year files, so a race document is predicted from the card that holds it) | 321,123 | 12.44 GB | 474.9 MB | 404.5 MB | **212.1 MB** | **1.91** |
+| spool, real: 2026-12-19 12:40-13:20 UTC (283 game snapshots of 134 games, 690 careers, comments, calendars, index) | 1,062 | 21.4 MB | 674.7 KB | 627.4 KB | 468.3 KB | 1.34 |
+| spool, real: 2026-12-19 12:40-16:32 UTC (1,484 game snapshots of 169 games, 905 careers, 2,888 requests) | 2,511 | 91.7 MB | 1.33 MB | 1.25 MB | 851 KB | 1.47 |
+| spool, simulated full day (real first snapshots, 30 more a minute apart with nudged numbers, `test/simday.py`) | 4,155 | 160.0 MB | 1.73 MB | 1.70 MB | 1.18 MB | 1.44 |
+| spool, the first real full day (2026-12-19) | | | | | | packed 2026-12-20 02:50, then `status` |
+
+No document of the PC download needed the "store as it is" fallback (0 of 321,123); the spool so far: 0. Plainly:
+**race documents on their own gain only 14% on xz, and careers 19%**. In the store a race document is packed with
+the card it belongs to and costs little (cal + cards + races as stored: 187.3 MB, against 260.2 MB packed kind by
+kind and 373.6 MB for xz); careers stay in this format because it is still the smallest, not by much.
+The careers (`horses`, and `start` in the spool) gain least: each is a horse's list of past races, and the race id,
+video id (`mediaId`), odds and driver of each line are close to random; the cards and the minute snapshots gain most.
+
+**What each idea bought** (one at a time, each row on top of the one before; bytes):
+
+| | 1,622 careers (33.7 MB) | archive month 2014-03 (51.5 MB) | real spool, 40 min (21.4 MB) |
+|---|---:|---:|---:|
+| tar \| zstd -19 --long=27 | 1,353,670 | 1,577,964 | 674,692 |
+| tar \| xz -9e | 1,226,380 | 1,428,600 | 627,364 |
+| JSON shredded into one stream per field path, all streams through one LZMA | 1,279,960 | 1,708,901 | 604,603 |
+| streams grouped by what they hold, the best of three LZMA settings per group | 1,276,278 | 1,676,382 | 594,534 |
+| a dictionary per path for strings seen before | 1,168,792 | 1,652,088 | 562,523 |
+| strings as template + digit runs, the runs as differences | 1,156,398 | 1,640,029 | 556,355 |
+| fractions as mantissa + decimals | 1,156,399 | 1,638,603 | 556,323 |
+| **objects predicted from the last object with the same id** (a horse from its last start, a snapshot from the one before) | 979,736 | 1,048,160 | 474,567 |
+| the previous version of the same document | 979,736 | 1,048,093 | 474,533 |
+| an id-less object known by its first id-carrying field (a career record by its race); string ids shared across kinds (a race document from the card that holds it) | **898,234** | **1,040,015** | **468,307** |
+| tried and dropped: an array element predicted from the one before it | +8% | +10% | |
+| tried and dropped: zstd instead of LZMA for the groups | +5% | +6% | |
+| tried and dropped: the last 8 values at a path for integers nothing predicts | -4% | +1.5% | 0% |
+
+The spool's index.jsonl (375 KB for those 40 minutes, 1,139 lines) takes 865 bytes: a line costs its time step and a
+flag word (xz needs 47.6 KB). Block size matters for the archive, where a horse comes back weeks later: of 2014's
+cards and races, March alone packed to 1.05 MB, January-March as one block to 2.23 MB, the whole year as one block to
+8.36 MB (xz: 18.1 MB for the year); so 12 month blocks would cost about 50% more than one year block, quarter blocks
+about 6%. The store uses quarter blocks: one document or one day of the archive is a quarter to decode (about 6 s and
+up to 1.2 GB of memory), a spool day one file.
+
+Speed (Plint, one core, nice 19, while the betting job ran): the PC download packed in 78 min (49 min of CPU, 1.8 GB
+at most) including the read-back check of every file; `export --all` gave all 321,123 files back in 8 min; `verify` of
+the whole store took 325 s (1.2 GB at most).
+
+The PC download was checked end to end: the PC's own sha256 of every file (streamed back, nothing written on the PC)
+equal to the copy on Plint, and `export --all` of the vault identical to that copy under `diff -r`, mtimes to the
+nanosecond equal; the copy was then removed (the PC keeps the originals).
+
+### Checks
+
+`vault/build.sh --test` runs `cargo test` (the exact JSON reader; every codec option on awkward documents; a flipped
+byte in a block never panics; a whole file with every single byte flipped in turn fails `verify`; files are never
+rewritten; index.jsonl round trip) and `vault/test/run.sh` on a scratch folder (removed after): awkward documents in
+both layouts packed, promoted, exported and `diff -r` equal with nanosecond mtimes; ten flipped bytes in a day file
+all caught; `nightly` on a closed day; a simulated day of minute snapshots against zstd and xz; `csv` rows checked
+against the documents by a separate reader (`test/csvcheck.py`).

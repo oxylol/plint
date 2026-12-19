@@ -1,0 +1,17 @@
+[Unit]
+Description=Plint · Travvault vault: pack closed spool days into the store, keep each day folder as .tar.zst for 30 days
+After=local-fs.target
+RequiresMountsFor=/mnt/storage/plint /opt/plint/data
+
+[Service]
+Type=oneshot
+User=plint
+Group=plint
+# a day packs in about a minute; one block of a big day peaks near 1-2 GB while it is checked
+MemoryHigh=2500M
+MemoryMax=3500M
+Nice=15
+CPUWeight=30
+IOSchedulingClass=idle
+TimeoutStartSec=3h
+ExecStart=/opt/plint/apps/travvault/vault/deploy/travvault nightly
