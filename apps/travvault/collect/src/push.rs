@@ -35,6 +35,18 @@ fn post(agent: &ureq::Agent, url: &str, msg: &serde_json::Value, token: Option<&
     })
 }
 
+/// What the sender would use, without the values: for a check that .env holds them.
+pub fn describe() -> String {
+    let cfg = env_values(&["TM_PUSH_TOPIC", "NTFY_TOKEN"]);
+    let has = |k: &str| cfg.iter().any(|(n, v)| n == k && !v.is_empty());
+    format!(
+        "TM_PUSH_TOPIC in .env: {} · NTFY_TOKEN in .env: {} · route: {}",
+        if has("TM_PUSH_TOPIC") { "yes" } else { "NO" },
+        if has("NTFY_TOKEN") { "yes" } else { "no" },
+        if has("TM_PUSH_TOPIC") { "ntfy.sh private topic, Plint's ntfy if that fails" } else { "Plint's ntfy only" }
+    )
+}
+
 /// Returns where it went, or Err when no server took it.
 pub fn send(title: &str, body: &str) -> Result<String, String> {
     let msg = serde_json::json!({"title": title, "message": body, "priority": 4, "tags": ["warning"]});
@@ -43,7 +55,12 @@ pub fn send(title: &str, body: &str) -> Result<String, String> {
         writeln!(f, "{msg}").map_err(|e| e.to_string())?;
         return Ok("stub".into());
     }
-    let cfg = env_values(&["TM_PUSH_TOPIC", "NTFY_TOKEN"]);
+    let mut cfg = env_values(&["TM_PUSH_TOPIC", "NTFY_TOKEN"]);
+    // TVC_PUSH_TOPIC: a throwaway ntfy.sh topic for a test of the route (never reaches the phone)
+    if let Ok(t) = std::env::var("TVC_PUSH_TOPIC") {
+        cfg.retain(|(k, _)| k != "TM_PUSH_TOPIC");
+        cfg.push(("TM_PUSH_TOPIC".into(), t));
+    }
     let get = |k: &str| cfg.iter().find(|(n, _)| n == k).map(|(_, v)| v.clone());
     let agent = ureq::AgentBuilder::new().timeout(Duration::from_secs(15)).build();
     if let Some(topic) = get("TM_PUSH_TOPIC").filter(|t| !t.is_empty()) {

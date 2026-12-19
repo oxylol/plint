@@ -646,6 +646,7 @@ impl Collector {
         let started = now();
         let mut in_flight: HashSet<String> = HashSet::new();
         let mut last_state_save = 0i64;
+        let mut last_prune = now();
         let mut was_stopped = false;
         loop {
             while let Ok(d) = done_rx.try_recv() {
@@ -678,6 +679,10 @@ impl Collector {
                 }
             }
             if t - last_state_save >= 30 {
+                if t - last_prune >= 3600 {
+                    self.st.prune(t);
+                    last_prune = t;
+                }
                 self.st.paused_until = self.lim.paused_until;
                 self.st.save(&self.state_path);
                 last_state_save = t;

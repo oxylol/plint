@@ -44,7 +44,12 @@ Rust, `collect/` (`src/collector.rs` the loop, `schedule.rs` the timetable above
 5xx backs off 10, 20, 40, 80 s; the fifth in a row stops it for 30 minutes (logged as `STOPPED`, counted in the state
 file, and the watchdog's push says so). No answer at all (network) backs off up to 2 min, without the stop. ATG's
 documents are cached 60 s (`Cache-Control: max-age=60`, Varnish), so a minute is the finest there is; `age` in the
-index is how old the cached body was. Minute snapshots go first, then other snapshots and calendars, comments,
+index is how old the cached body was, and **the moment a snapshot shows is `t - age`**. Measured 2026-12-19: past
+60 s Varnish goes on serving the old copy (for 90 s and more) while it fetches a new one, so on a document nobody else
+is reading every answer is the copy our previous request set off, `age` about 60: the pools as they stood a minute
+before `t`. In the last 15 minutes of the first races that gave 14 distinct snapshots out of 15 (the 15th is the same
+body twice, after a fresh copy). The current copy would take a second request a few seconds after each one; not
+done, it would double the minute requests. Minute snapshots go first, then other snapshots and calendars, comments,
 careers, and the night sweep last. The betting job (`/mnt/storage/plint/travmodellen/app`, its own timers) asks the
 same address and is not touched.
 

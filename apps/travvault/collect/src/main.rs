@@ -1,4 +1,5 @@
-//! travvault-collect run | plan | status [day] | check [day] | watchdog [--dry] [--now <UTC stamp>]
+//! travvault-collect run | plan | status [day] | check [day] | watchdog [--dry] [--now <UTC stamp>] | push-check
+//!   push-test (only with TVC_PUSH_TOPIC=<throwaway topic>: shows the ntfy.sh route works without reaching the phone)
 //! Common options: --spool <dir> (default /mnt/storage/plint/travmodellen/vault-spool)
 //!                 --state <dir> (default /mnt/storage/plint/travmodellen/vault-collect)
 //! run options:    --cap <requests per minute, default 30> --workers <in flight, default 3>
@@ -66,6 +67,17 @@ fn main() {
             println!("{n} index lines checked, {} problems", problems.len());
             if !problems.is_empty() {
                 std::process::exit(1);
+            }
+        }
+        "push-check" => println!("{}", travvault_collect::push::describe()),
+        "push-test" => {
+            // only with a throwaway topic: TVC_PUSH_TOPIC=<topic> travvault-collect push-test
+            if std::env::var("TVC_PUSH_TOPIC").is_err() && std::env::var("TVC_PUSH_OUT").is_err() {
+                die("push-test needs TVC_PUSH_TOPIC (a throwaway ntfy.sh topic) or TVC_PUSH_OUT; it never pushes to the phone");
+            }
+            match travvault_collect::push::send("Travvault route test", "a test of the route, not an alarm") {
+                Ok(via) => println!("taken by {via}"),
+                Err(e) => die(&e),
             }
         }
         "watchdog" => {
