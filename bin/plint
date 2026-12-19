@@ -231,7 +231,8 @@ cmd_sync() {
            plint-travmodellen-poollog.service plint-travmodellen-poollog.timer \
            plint-travmodellen-notify.service plint-travmodellen-notify.path plint-travmodellen-notify.timer \
            plint-travmodellen-failed@.service \
-           plint-travvault.service plint-travvault-watchdog.service plint-travvault-watchdog.timer; do
+           plint-travvault.service plint-travvault-watchdog.service plint-travvault-watchdog.timer \
+           plint-travvault-pack.service plint-travvault-pack.timer; do
     if ! cmp -s "$PLINT_DIR/systemd/$u" "/etc/systemd/system/$u"; then
       install -m 0644 "$PLINT_DIR/systemd/$u" /etc/systemd/system/
       units=1
@@ -241,7 +242,7 @@ cmd_sync() {
     systemctl daemon-reload && systemctl enable --now plint-theme-data.timer plint-travmodellen.timer \
       plint-travmodellen-live.timer plint-travmodellen-tick.timer plint-travmodellen-poollog.timer \
       plint-travmodellen-notify.path plint-travmodellen-notify.timer \
-      plint-travvault.service plint-travvault-watchdog.timer >/dev/null
+      plint-travvault.service plint-travvault-watchdog.timer plint-travvault-pack.timer >/dev/null
   fi
   if ! cmp -s "$PLINT_DIR/systemd/plint-claude.service" /etc/systemd/system/plint-claude.service; then
     install -m 0644 "$PLINT_DIR/systemd/plint-claude.service" /etc/systemd/system/
