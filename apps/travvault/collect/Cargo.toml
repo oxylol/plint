@@ -1,0 +1,36 @@
+[package]
+name = "travvault-collect"
+version = "0.1.0"
+edition = "2021"
+description = "Plint: logs what ATG shows before each trot race into the Travmodellen vault spool"
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "travvault-collect"
+path = "src/main.rs"
+
+[dependencies]
+ureq = { version = "2", default-features = false, features = ["tls", "gzip"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+chrono-tz = "0.10"
+libc = "0.2"
+
+[[test]]
+name = "schedule"
+path = "test/schedule.rs"
+
+[[test]]
+name = "limiter"
+path = "test/limiter.rs"
+
+[profile.release]
+opt-level = 3
+
+[[test]]
+name = "spool"
+path = "test/spool.rs"

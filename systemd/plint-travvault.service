@@ -1,0 +1,21 @@
+[Unit]
+Description=Plint · Travvault collector: saves what ATG shows before every trot race into the vault spool (apps/travvault/collect)
+After=network-online.target
+Wants=network-online.target
+RequiresMountsFor=/mnt/storage/plint/travmodellen
+
+[Service]
+Type=simple
+User=plint
+Group=plint
+# spool /mnt/storage/plint/travmodellen/vault-spool, state /mnt/storage/plint/travmodellen/vault-collect, 30 requests a minute
+ExecStart=/opt/plint/apps/travvault/collect/deploy/travvault-collect run
+# SIGTERM: it lets the requests in flight finish and writes them, then saves its state
+TimeoutStopSec=60
+Restart=always
+RestartSec=20
+MemoryMax=512M
+Nice=5
+
+[Install]
+WantedBy=multi-user.target

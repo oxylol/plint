@@ -64,6 +64,7 @@ Built here (source and README in `apps/<app>`):
 | tract | 5280 | Tract: Ultron's voice from a simulated throat (VocalTractLab in Rust), a page to type a line or a song and hear it as it is made | stack `tract` |
 | ai | 5220 | Plint Chat: Claude-style page that runs Claude Code on Silk models | native `plint-chat.service` |
 | (none) | 4141 | silk-router: localhost-only LLM proxy behind Plint Chat | stack `ai` |
+| (none) | (none) | Travvault collector (since 2026-12-19): what ATG shows before every trot race it sells, Sweden and abroad, saved byte for byte into a spool on the array (`/mnt/storage/plint/travmodellen/vault-spool`): odds, streck and pools once a minute over the last 15 minutes, the card and its changes, comment lines, careers, and each night the results; 30 requests a minute at most, stops 30 min after repeated refusals; one push when nothing is saved for 30 min near a race, one when it is back (README in `apps/travvault`; the vault format that packs the spool is not live yet) | native `plint-travvault.service` + `plint-travvault-watchdog.timer`, user `plint` |
 
 Ready-made:
 
@@ -108,7 +109,7 @@ table (Plint Table) is gone for good: its code was never pushed anywhere.
 ├── apps/<app>/       what was built here, each with its README
 ├── caddy/Caddyfile   one site block per service; wildcard cert via Cloudflare DNS
 ├── theme/            Plint Terminal: plint.css/js (tokens, strip) · apps/<app>.css/js · home/ (the home page) · fonts/
-├── systemd/          plint-claude and plint-chat units, the theme-data timer, cockpit/resolved/sysctl/apt drop-ins
+├── systemd/          plint-claude and plint-chat units, the theme-data timer, the travvault collector and its watchdog, cockpit/resolved/sysctl/apt drop-ins
 ├── scripts/          setup scripts (adguard, beszel, ntfy, kopia, amp, claude) · theme-data.sh · notify.sh · tv.py (`plint tv`)
 ├── .claude/          settings.json (what you may run unasked, and what you may never) · skills/spec-build, planner
 ├── .scratch/         working notes and build specs (not in git)

@@ -1,0 +1,11 @@
+[Unit]
+Description=Plint · Travvault watchdog: one push when nothing is saved for 30 min while a trot race is near, one when it is back
+RequiresMountsFor=/mnt/storage/plint/travmodellen
+
+[Service]
+Type=oneshot
+User=plint
+Group=plint
+# reads TM_PUSH_TOPIC and NTFY_TOKEN only from /opt/plint/.env (the route through ntfy.sh that rings)
+ExecStart=/opt/plint/apps/travvault/collect/deploy/travvault-collect watchdog
+TimeoutStartSec=2min
