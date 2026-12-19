@@ -13,7 +13,7 @@
 #    plint notify "msg"      push a message to your phone
 #    plint game [start|stop <name>]   AMP game servers (list · start · stop)
 #    plint tv [status|key|open|youtube|screen|…]   the TV stick (plint tv help)
-#    plint pc [run|ask|setup]   Filip's PC over Tailscale: commands, Claude jobs (plint pc help)
+#    plint pc [on|off|sleep|run|ask|setup]   Filip's PC: wake it, shut it down, commands, Claude jobs (plint pc help)
 #    plint ask "<job>"       a job for Claude on Plint, answer printed (the PC: echo … | ssh plint plint ask)
 # ─────────────────────────────────────────────────────────────
 set -euo pipefail

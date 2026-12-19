@@ -2,10 +2,14 @@
 # Plint · Filip's PC (filips-pc, Windows): Plint gets in over Tailscale, the PC comes back over the LAN.
 #
 #   plint pc                 is it on, can Plint get in, its GPU and Claude
+#   plint pc on              wake it (wake-on-LAN over the home network) and wait until Plint is in
+#   plint pc off             shut it down: open programs are closed, unsaved work is lost
+#   plint pc sleep           put it to sleep: everything stays open, `on` wakes it
 #   plint pc run <command>   run PowerShell on the PC (quote it once; output and exit code come back)
 #   plint pc ask "<job>"     give Claude on the PC a job (or the job on stdin); prints its answer
 #   plint pc setup [user]    first time, and to repair: makes the script to run on the PC, or, once
 #                            Plint can get in, sets up the PC's way back (key, ssh config, its CLAUDE.md)
+#                            and lets its network card wake it
 #
 # Files: scp <file> pc:Downloads/  ·  scp pc:Desktop/x.txt .   (`pc` is a host in ~/.ssh/config)
 # The other way: the PC runs `ssh plint …`, and `echo "<job>" | ssh plint plint ask` (bin/plint).
@@ -18,6 +22,7 @@ source "$PLINT_DIR/scripts/lib.sh"
 
 PC_NAME=filips-pc        # on the tailnet
 PC_IP=100.99.42.72
+PC_MAC=2c:f0:5d:d6:0e:92   # its Ethernet card (Realtek 2.5GbE): where the wake signal goes
 # The PC comes back over the home network: Plint's Tailscale SSH takes every port-22 connection on
 # the tailnet and wants a browser check, which no Claude can pass (Filip chose the LAN, 2026-11-29).
 PLINT_LAN=$(ip -4 route get 1.1.1.1 | awk '{for (i = 1; i < NF; i++) if ($i == "src") print $(i + 1)}')
@@ -36,11 +41,12 @@ function StdIn { $m = New-Object IO.MemoryStream; [Console]::OpenStandardInput()
 pc_line() { tailscale status 2>/dev/null | awk -v n="$PC_NAME" '$2 == n' || true; }
 
 can_get_in() { "${SSH[@]}" exit 2>/dev/null; }
+quick_in() { ssh -o BatchMode=yes -o ConnectTimeout=3 pc exit 2>/dev/null; }
 
 need_in() {
   can_get_in && return 0
   local line; line=$(pc_line)
-  [[ $line == *offline* ]] && die "the PC is off or asleep ($(sed 's/.*offline/offline/' <<<"$line"))"
+  [[ $line == *offline* ]] && die "the PC is off or asleep ($(sed 's/.*offline/offline/' <<<"$line")): plint pc on"
   die "the PC is on but won't let Plint in: plint pc setup"
 }
 
@@ -48,7 +54,7 @@ need_in() {
 cmd_status() {
   local line; line=$(pc_line)
   [[ -n $line ]] || die "$PC_NAME is not on the tailnet"
-  if [[ $line == *offline* ]]; then warn "off or asleep ($(sed 's/.*offline/offline/' <<<"$line"))"; exit 1; fi
+  if [[ $line == *offline* ]]; then warn "off or asleep ($(sed 's/.*offline/offline/' <<<"$line")): plint pc on wakes it"; exit 1; fi
   can_get_in || die "on, but won't let Plint in: plint pc setup"
   ok "$PC_NAME is on and Plint is in"
   pc_ps '
@@ -66,6 +72,66 @@ $vram = Get-ItemProperty "HKLM:\SYSTEM\CurrentControlSet\Control\Class\{4d36e968
 if (Get-Command nvidia-smi -ErrorAction SilentlyContinue) { "         " + (& nvidia-smi --query-gpu=utilization.gpu,memory.used --format=csv,noheader) }
 if (Get-Command claude -ErrorAction SilentlyContinue) { "claude   " + (& claude --version) } else { "claude   not found" }
 $back = & ssh -o BatchMode=yes -o ConnectTimeout=5 plint true 2>$null; if ($LASTEXITCODE -eq 0) { "back     ssh plint works" } else { "back     ssh plint does not work yet" }'
+}
+
+# ── on · off · sleep ─────────────────────────────────────────
+# Only on Filip's word (2026-12-19): the desktop is his. Off always forces, his choice.
+
+# The wake signal: six ff bytes, then the card's address 16 times, broadcast on the home network.
+wake_signal() {
+  local dev brd
+  dev=$(ip -4 route get 1.1.1.1 | awk '{for (i = 1; i < NF; i++) if ($i == "dev") print $(i + 1)}')
+  brd=$(ip -4 -o addr show dev "$dev" | awk '{for (i = 1; i < NF; i++) if ($i == "brd") print $(i + 1)}' | head -n1)
+  python3 -c '
+import socket, sys
+s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+s.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
+s.sendto(b"\xff" * 6 + bytes.fromhex(sys.argv[1].replace(":", "")) * 16, (sys.argv[2], 9))' "$PC_MAC" "$brd"
+}
+
+# Waits up to $1 seconds until the PC stops answering (twice running: one dropped connection is not "off").
+wait_gone() {
+  local t0=$SECONDS miss=0
+  while (( SECONDS - t0 < $1 )); do
+    if quick_in; then miss=0; else (( ++miss >= 2 )) && return 0; fi
+    sleep 2
+  done
+  return 1
+}
+
+cmd_on() {
+  if can_get_in; then ok "$PC_NAME is already on"; return; fi
+  say "waking $PC_NAME"
+  local t0=$SECONDS
+  while (( SECONDS - t0 < 180 )); do
+    wake_signal
+    if quick_in; then ok "on after $((SECONDS - t0)) s, Plint is in"; return; fi
+    sleep 2
+  done
+  die "sent the wake signal, no answer after 3 min"
+}
+
+cmd_off() {
+  need_in
+  say "shutting down $PC_NAME (open programs are closed)"
+  local t0=$SECONDS
+  pc_ps 'shutdown.exe /s /f /t 0' || true   # the connection may go down with it
+  wait_gone 120 || die "told to shut down, but it still answers after 2 min"
+  ok "off: stopped answering after $((SECONDS - t0)) s"
+}
+
+cmd_sleep() {
+  need_in
+  say "putting $PC_NAME to sleep"
+  local t0=$SECONDS
+  # Started through WMI with a pause: it outlives this SSH session, which ends cleanly first.
+  pc_ps '
+$sleep = "Start-Sleep 2; Add-Type -AssemblyName System.Windows.Forms; [void][Windows.Forms.Application]::SetSuspendState([Windows.Forms.PowerState]::Suspend, `$false, `$false)"
+$enc = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($sleep))
+$r = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = "powershell -NoProfile -NonInteractive -EncodedCommand $enc" }
+if ($r.ReturnValue -ne 0) { "could not start it (Win32_Process.Create said $($r.ReturnValue))"; exit 1 }'
+  wait_gone 60 || die "told to sleep, but it still answers after 1 min"
+  ok "asleep: stopped answering after $((SECONDS - t0)) s"
 }
 
 # ── run ──────────────────────────────────────────────────────
@@ -182,6 +248,18 @@ fs.writeFileSync(p, JSON.stringify(s, null, 2) + "\n");
 "@
 $js | node -'
 
+  # Windows had the magic packet on already; what was missing is the card's leave to wake the PC
+  # from sleep, and anything else on the network waking it (patterns) switched off.
+  # -NoRestart: the card is not restarted under whatever he is doing; it holds from the PC's next start.
+  say "the PC's network card may wake it, on the wake signal only"
+  pc_ps '
+$ErrorActionPreference = "Stop"
+$a = Get-NetAdapter -Physical | Where-Object { ($_.MacAddress -replace "-", ":") -eq "'"$PC_MAC"'" }
+if (-not $a) { throw "no network card with the address '"$PC_MAC"'" }
+Set-NetAdapterPowerManagement -Name $a.Name -WakeOnMagicPacket Enabled -WakeOnPattern Disabled -NoRestart
+powercfg /deviceenablewake $a.InterfaceDescription
+"ok"'
+
   say "checking the way back"
   if pc_ps '& ssh -o BatchMode=yes -o ConnectTimeout=8 plint "echo `$(whoami)@`$(hostname)"'; then
     ok "both ways work"
@@ -192,7 +270,7 @@ $js | node -'
 
 case "${1:-status}" in
   status) cmd_status;;
-  run|ask|setup) c="$1"; shift; "cmd_$c" "$@";;
-  -h|--help|help) sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//';;
-  *) die "plint pc [status|run|ask|setup]  (plint pc help)";;
+  on|off|sleep|run|ask|setup) c="$1"; shift; "cmd_$c" "$@";;
+  -h|--help|help) sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//';;
+  *) die "plint pc [status|on|off|sleep|run|ask|setup]  (plint pc help)";;
 esac

@@ -297,6 +297,13 @@ What to know before touching one. The rest is in its README.
   and his profile is unsigned, so the SSH login shell stays cmd and `plint pc` starts PowerShell
   with -NoProfile. Setup and repair: `plint pc setup` (`scripts/pc.sh`, `pc-setup.ps1`; the PC's
   CLAUDE.md section is `scripts/pc-claude.md`).
+  Power (2026-12-19): `plint pc on` wakes it (wake-on-LAN from Plint to its Ethernet card, so it
+  works wherever he asks from), `plint pc off` shuts it down and always forces (his choice: open
+  programs are closed, unsaved work is lost), `plint pc sleep` puts it to sleep with everything
+  left open. Only when Filip asks, never for a job of your own (his choice). After `on` from off
+  it waits at the login screen: SSH, Claude jobs and VoiceStudio (a task that starts at boot) work,
+  his own programs start when he logs in. Not yet tried on the real PC (he said later; "test the
+  PC" is his word for it): waking from off also hangs on a BIOS switch Windows cannot show.
 - **Backups**: nightly 03:30 via Kopia to `BACKUP_PATH`: `data/`, `.env`, AMP, and Travmodellen's array folder
   (`/mnt/storage/plint/travmodellen` as `/sources/travmodellen`, its venv left out). `plint backup` snapshots now.
 - **Notify Filip**: `plint notify "message"` (ntfy → phone). Use it when you finish something he
