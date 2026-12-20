@@ -41,7 +41,9 @@ function StdIn { $m = New-Object IO.MemoryStream; [Console]::OpenStandardInput()
 pc_line() { tailscale status 2>/dev/null | awk -v n="$PC_NAME" '$2 == n' || true; }
 
 can_get_in() { "${SSH[@]}" exit 2>/dev/null; }
-quick_in() { ssh -o BatchMode=yes -o ConnectTimeout=3 pc exit 2>/dev/null; }
+# A short knock. `timeout` because a PC that goes down in the middle of the handshake leaves ssh
+# hanging for minutes, past its own ConnectTimeout (seen 2026-12-20: a sleep read as "still answers").
+quick_in() { timeout 6 ssh -o BatchMode=yes -o ConnectTimeout=3 pc exit 2>/dev/null; }
 
 need_in() {
   can_get_in && return 0
@@ -248,8 +250,10 @@ fs.writeFileSync(p, JSON.stringify(s, null, 2) + "\n");
 "@
 $js | node -'
 
-  # Windows had the magic packet on already; what was missing is the card's leave to wake the PC
-  # from sleep, and anything else on the network waking it (patterns) switched off.
+  # Waking from off hangs on the BIOS (Settings\Advanced\Wake Up Event Setup: Resume By PCI-E Device,
+  # set by Filip 2026-12-20); Windows had the magic packet on already. What is set here is the card's
+  # leave to wake the PC from sleep, on the wake signal only, as Device Manager's three boxes
+  # (powercfg /deviceenablewake alone is gone after a restart).
   # -NoRestart: the card is not restarted under whatever he is doing; it holds from the PC's next start.
   say "the PC's network card may wake it, on the wake signal only"
   pc_ps '
@@ -257,8 +261,34 @@ $ErrorActionPreference = "Stop"
 $a = Get-NetAdapter -Physical | Where-Object { ($_.MacAddress -replace "-", ":") -eq "'"$PC_MAC"'" }
 if (-not $a) { throw "no network card with the address '"$PC_MAC"'" }
 Set-NetAdapterPowerManagement -Name $a.Name -WakeOnMagicPacket Enabled -WakeOnPattern Disabled -NoRestart
-powercfg /deviceenablewake $a.InterfaceDescription
+foreach ($c in "MSPower_DeviceEnable", "MSPower_DeviceWakeEnable", "MSNdis_DeviceWakeOnMagicPacketOnly") {
+  $i = Get-CimInstance -Namespace root\wmi -ClassName $c | Where-Object { $_.InstanceName -like "$($a.PnPDeviceID)*" }
+  if (-not $i) { throw "no $c for $($a.InterfaceDescription)" }
+  $name = if ($c -like "MSNdis*") { "EnableWakeOnMagicPacketOnly" } else { "Enable" }
+  Set-CimInstance -InputObject $i -Property @{ $name = $true }
+}
 "ok"'
+
+  # Woken with nobody at it (the wake signal counts as that), Windows sleeps again after 2 minutes.
+  # Each power plan gets its ordinary sleep timer for that case too, so "on" stays on.
+  say "a PC woken by Plint stays awake as long as one he woke himself"
+  pc_ps '
+$ErrorActionPreference = "Stop"
+$unattended = "7bc4a2f9-d8fc-4469-b07b-33eb785aaca0"
+foreach ($line in (powercfg /list)) {
+  if ($line -notmatch "([0-9a-f]{8}-[0-9a-f-]{27})") { continue }
+  $plan = $Matches[1]
+  $idle = (powercfg /q $plan SUB_SLEEP STANDBYIDLE | Select-String "AC Power Setting Index: (0x[0-9a-f]+)").Matches.Groups[1].Value
+  if (-not $idle) { throw "could not read the sleep timer of plan $plan" }
+  powercfg /setacvalueindex $plan SUB_SLEEP $unattended ([Convert]::ToInt32($idle, 16))
+}
+powercfg /setactive SCHEME_CURRENT
+"ok"'
+
+  # Tailscale on Windows goes off the tailnet when nobody is logged in, unless it runs unattended:
+  # without this a woken PC waits at its login screen where Plint cannot see it or get in.
+  say "the PC stays on the tailnet when nobody is logged in"
+  pc_ps '& tailscale set --unattended=true; if ($LASTEXITCODE) { exit $LASTEXITCODE }; "ok"'
 
   say "checking the way back"
   if pc_ps '& ssh -o BatchMode=yes -o ConnectTimeout=8 plint "echo `$(whoami)@`$(hostname)"'; then

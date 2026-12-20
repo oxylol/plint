@@ -300,10 +300,17 @@ What to know before touching one. The rest is in its README.
   Power (2026-12-19): `plint pc on` wakes it (wake-on-LAN from Plint to its Ethernet card, so it
   works wherever he asks from), `plint pc off` shuts it down and always forces (his choice: open
   programs are closed, unsaved work is lost), `plint pc sleep` puts it to sleep with everything
-  left open. Only when Filip asks, never for a job of your own (his choice). After `on` from off
-  it waits at the login screen: SSH, Claude jobs and VoiceStudio (a task that starts at boot) work,
-  his own programs start when he logs in. Not yet tried on the real PC (he said later; "test the
-  PC" is his word for it): waking from off also hangs on a BIOS switch Windows cannot show.
+  left open. Only when Filip asks, never for a job of your own (his choice). Tried on the PC
+  2026-12-20: off in about 10 s, on from off in about 35 s, asleep in 13 s, on from sleep in 7 s.
+  After `on` from off it waits at the login screen: SSH, Claude jobs and VoiceStudio (a task that
+  starts at boot) work, his own programs start when he logs in; from sleep his screen may stay
+  dark until he touches a key. What it stands on, all but the first put back by `plint pc setup`:
+  the BIOS's Settings\Advanced\Wake Up Event Setup → Resume By PCI-E Device (he set it; a BIOS
+  reset or update takes it away, and then `on` works from sleep only), the card's leave to wake
+  the PC on the wake signal only, Tailscale's unattended mode (without it the PC is off the
+  tailnet until he logs in, and a woken PC reads as "no answer"), and Windows' sleep timer for a
+  wake nobody is there for (2 minutes as shipped, now the plan's ordinary one). The PC does not
+  answer ping; whether it is there on the LAN shows in `ip neigh`.
 - **Backups**: nightly 03:30 via Kopia to `BACKUP_PATH`: `data/`, `.env`, AMP, and Travmodellen's array folder
   (`/mnt/storage/plint/travmodellen` as `/sources/travmodellen`, its venv left out). `plint backup` snapshots now.
 - **Notify Filip**: `plint notify "message"` (ntfy → phone). Use it when you finish something he
