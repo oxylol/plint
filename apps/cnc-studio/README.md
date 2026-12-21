@@ -99,9 +99,14 @@ see [DEPLOY.md](DEPLOY.md).
     changing either in Settings starts a new chat. With the switch off, the built-in chat gets the book's
     `INDEX.md` in its prompt and a `read_book` tool. Both chats can `propose_lesson` to the store "CNC Studio lessons
     inbox", never straight into the book; the **Memory** tab approves, edits or rejects each lesson, browses,
-    searches and edits the book, and adds your own trick (*+ Your trick*). `agent/book/` (157 entries in 27 files,
+    searches and edits the book, and adds your own trick (*+ Your trick*). `agent/book/` (211 entries in 37 files,
     plus `INDEX.md`) is only the seed: setup adds the files the store lacks and never overwrites, so the live book
-    is the store "CNC Studio shop book", edited in the tab or in Console.
+    is the store "CNC Studio shop book", edited in the tab or in Console. Its `wood/` folder (ten files: the
+    woods, grain and tear-out, thin parts, knots, moisture, cutters, cutting data, plywood and MDF, holding,
+    holes and joints; milling only) was added 2026-12-21. To add files later: write them under `agent/book/`
+    with their lines in `INDEX.md`, then send the new `INDEX.md` and the new files through the Memory tab's own
+    route (`PUT /api/memory/book`), `INDEX.md` first; setup alone would create the files but never update
+    `INDEX.md` in the store.
   - **Wear offsets.** The Tools tab has a wear column per offset number: mill *D wear* (on the radius), lathe
     *X wear Ø* (on the diameter) and *Z wear*. Programs set them with `G10 L13 P1 R-0.02` (mill; with G91 it adds)
     and lathe `G10 P1 X-0.04 Z0` (no L; `U`/`W` add); `T0101` is tool 1 with offset 1. G41/G42 use the tool radius

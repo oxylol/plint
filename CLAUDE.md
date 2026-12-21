@@ -130,7 +130,9 @@ What to know before touching one. The rest is in its README.
   that key's workspace, with the stores "CNC Studio shop book" and "CNC Studio lessons inbox"). After a
   prompt or tool change: `docker exec cnc-studio node agent/setup.mjs` (it refuses to overwrite edits
   made in Console; `--force` does). The book is edited in the Memory tab or in Console, never by
-  re-seeding (`agent/book/` is only the seed). The "(test)" set in the same workspace is for scratch
+  re-seeding (`agent/book/` is only the seed). New book files go into the seed and then into the store
+  through the Memory tab's own route, `INDEX.md` first (the README says how): so came its `wood/` folder
+  on 2026-12-21 (ten files, milling only). The "(test)" set in the same workspace is for scratch
   tests only (setup `--suffix " (test)"` with a scratch `DATA_DIR`); the workspace's other agents
   (Ultron's and others) are not CNC Studio's: never touch them.
 - **Polybot**: paper mode until `POLY_PRIVATE_KEY`, `POLY_WALLET` and `POLY_LIVE=1` are in `.env`.

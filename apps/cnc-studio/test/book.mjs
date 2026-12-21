@@ -10,7 +10,7 @@ const check = (problems, m) => ok(!problems.length, m + (problems.length ? `\n  
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const BOOK = process.argv[2] ? resolve(process.argv[2]) : join(ROOT, 'agent', 'book');
-const MIN = 120, MAX = 180, MAX_BYTES = 100 * 1024;
+const MIN = 120, MAX = 260, MAX_BYTES = 100 * 1024;
 const FIELDS = ['Rule', 'Why', 'In CNC Studio', 'Source'];
 const FILIP = [
   "Don't run a face mill in the dead centre as that creates chatter.",
