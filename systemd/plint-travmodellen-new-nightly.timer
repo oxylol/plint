@@ -1,0 +1,10 @@
+[Unit]
+Description=Plint · Travmodellen new model's ratings at 06:45 Stockholm, tried again at 07:45, 08:45 and 09:45 when yesterday is not in
+
+[Timer]
+OnCalendar=*-*-* 06..09:45:00 Europe/Stockholm
+AccuracySec=1min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

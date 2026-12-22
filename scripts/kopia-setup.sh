@@ -36,8 +36,9 @@ kopia policy set --global \
 for src in /sources/plint-data /sources/plint.env /sources/travmodellen /sources/amp; do
   docker exec kopia test -e "$src" 2>/dev/null || continue
   kopia policy set "$src" --snapshot-time=03:30 >/dev/null 2>&1 || true
-  # Travmodellen: the record and the streck snapshots matter; its Python venv (1.4 GB) can be rebuilt
-  [[ "$src" == /sources/travmodellen ]] && { kopia policy set "$src" --add-ignore /venv --add-ignore __pycache__ >/dev/null 2>&1 || true; }
+  # Travmodellen: the record and the streck snapshots matter; its Python venv (1.4 GB) can be rebuilt,
+  # and so can the new model's ratings as of last night (from its week-old base, which is kept)
+  [[ "$src" == /sources/travmodellen ]] && { kopia policy set "$src" --add-ignore /venv --add-ignore __pycache__ --add-ignore /newmodel/state/now.pkl --add-ignore /newmodel/state/hist_x.parquet >/dev/null 2>&1 || true; }
   if [[ -z "$(kopia snapshot list "$src" 2>/dev/null)" ]]; then
     docker exec -d kopia kopia snapshot create "$src" && say "First snapshot of $src started in the background"
   fi

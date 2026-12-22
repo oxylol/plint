@@ -1,0 +1,26 @@
+[Unit]
+Description=Plint · Travmodellen: yesterday's races into the ratings the new model reads
+After=network-online.target
+Wants=network-online.target
+# A crash, time-out or out-of-memory: one push per failure streak (the job clears it when it runs again)
+OnFailure=plint-travmodellen-failed@new-nightly.service
+
+[Service]
+Type=oneshot
+User=plint
+# Its own folder under newmodel/: the live job's files are read, never written. Nothing here bets or pushes a round.
+Environment=HORSE_DATA=/mnt/storage/plint/travmodellen/newmodel/data
+Environment=STATE=/mnt/storage/plint/travmodellen/newmodel/state
+# Failures reach the phone through ntfy (app/bin/alert.py reads only NTFY_TOKEN from .env), in the same streak file as the live job's
+Environment=ALERT_NTFY=http://127.0.0.1:8070/
+Environment=ALERT_ENV=/opt/plint/.env
+Environment=ALERT_STATE=/mnt/storage/plint/travmodellen/data/alerts.json
+WorkingDirectory=/mnt/storage/plint/travmodellen
+# About a minute and 0.6 GB: one race a second from ATG, then the last week played again
+MemoryHigh=1200M
+MemoryMax=1500M
+Nice=15
+CPUWeight=30
+IOSchedulingClass=idle
+TimeoutStartSec=45min
+ExecStart=/mnt/storage/plint/travmodellen/venv/bin/python -I app/new/nightly.py

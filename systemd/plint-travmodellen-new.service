@@ -1,0 +1,35 @@
+[Unit]
+Description=Plint · Travmodellen: the new model scores what the live job has just scored, on paper
+After=network-online.target
+Wants=network-online.target
+# A crash, time-out or out-of-memory: one push per failure streak (the job clears it when it runs again)
+OnFailure=plint-travmodellen-failed@new.service
+
+[Service]
+Type=oneshot
+User=plint
+# Its own folder under newmodel/: the live job's files are read, never written. Nothing here bets or pushes a round.
+Environment=HORSE_DATA=/mnt/storage/plint/travmodellen/newmodel/data
+Environment=STATE=/mnt/storage/plint/travmodellen/newmodel/state
+Environment=LIVE_DATA=/mnt/storage/plint/travmodellen/data
+Environment=DASH=/mnt/storage/plint/travmodellen/newmodel/dash
+Environment=PY=/mnt/storage/plint/travmodellen/venv/bin/python
+Environment=THREADS=2 OMP_NUM_THREADS=2
+# Only new_ledger.json goes here (the page's "New model" tab)
+Environment=SITE_DATA=/opt/plint/data/travmodellen/site_data
+# Failures reach the phone through ntfy (app/bin/alert.py reads only NTFY_TOKEN from .env), in the same streak file as the live job's
+Environment=ALERT_NTFY=http://127.0.0.1:8070/
+Environment=ALERT_ENV=/opt/plint/.env
+Environment=ALERT_STATE=/mnt/storage/plint/travmodellen/data/alerts.json
+WorkingDirectory=/mnt/storage/plint/travmodellen
+# Peaks at about 1 GB for 15 s (the horses' history), 50 s in all after an hourly refresh, 20 s after a late re-score
+MemoryHigh=1200M
+MemoryMax=1500M
+Nice=15
+CPUWeight=30
+IOSchedulingClass=idle
+TimeoutStartSec=20min
+# Started every other minute by the timer: keep systemd's own start and finish lines out of the journal
+SyslogLevel=notice
+LogLevelMax=notice
+ExecStart=/mnt/storage/plint/travmodellen/venv/bin/python -I app/new/run.py
