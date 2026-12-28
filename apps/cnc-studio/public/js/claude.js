@@ -66,8 +66,8 @@ export class ClaudeAgent {
     this.abort?.abort();
   }
 
-  // images: [{ mediaType, data }], documents: [{ name, data }] (PDF drawings, base64)
-  async send(text, { images = [], documents = [] } = {}) {
+  // images: [{ mediaType, data }], documents: [{ name, data }] (PDF drawings, base64), cads: [{ name, text }] (DXF, Fusion)
+  async send(text, { images = [], documents = [], cads = [] } = {}) {
     if (this.busy) return;
     this.busy = true;
     this.stopped = false;
@@ -76,6 +76,7 @@ export class ClaudeAgent {
     const content = [];
     for (const d of documents) content.push({ type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: d.data }, title: d.name });
     for (const img of images) content.push({ type: 'image', source: { type: 'base64', media_type: img.mediaType, data: img.data } });
+    for (const c of cads) content.push({ type: 'text', text: `<cad_file name="${c.name.replace(/["<>]/g, '_')}">\n${c.text}\n</cad_file>` });
     content.push({ type: 'text', text: `${context}\n\n<user_request>\n${text}\n</user_request>` });
     // after a stop or an error the history can end with our own turn (tool results): add to it
     const last = this.history[this.history.length - 1];
@@ -88,7 +89,7 @@ export class ClaudeAgent {
       if (this.history.length - 1 !== turnStart) return;
       if (merged) this.history[turnStart].content.length = keep; else this.history.pop();
     };
-    this.view.addUser(text, images, documents);
+    this.view.addUser(text, images, [...documents, ...cads.map((c) => ({ name: c.name, kind: c.name.split('.').pop().toUpperCase() }))]);
     try {
       for (let turn = 1; ; turn++) {
         const final = await this.streamTurn();
@@ -367,7 +368,7 @@ export class ChatView {
     for (const d of documents) {
       const c = document.createElement('span');
       c.className = 'msg-doc';
-      c.textContent = `PDF · ${d.name}`;
+      c.textContent = `${d.kind || 'PDF'} · ${d.name}`;
       el.appendChild(c);
     }
     for (const img of images || []) {
@@ -479,7 +480,7 @@ export class ChatView {
   makeToolCard(name, id) {
     const el = document.createElement('div');
     el.className = `tool-card ${name}`;
-    const label = name === 'write_program' ? 'Writing program' : name === 'edit_program' ? 'Editing program' : name === 'read_program' ? 'Reading program' : name === 'view_simulation' ? 'Looking at the simulation' : name === 'inspect_part' ? 'Measuring the part'
+    const label = name === 'write_program' ? 'Writing program' : name === 'edit_program' ? 'Editing program' : name === 'read_program' ? 'Reading program' : name === 'view_simulation' ? 'Looking at the simulation' : name === 'inspect_part' ? 'Measuring the part' : name === 'read_cad_file' ? 'Looking in the CAD file'
       : name === 'read_book' ? 'Reading the book' : name === 'propose_lesson' ? 'Proposing a lesson' : name;
     el.innerHTML = `<div class="tool-top"><span class="spin"></span><span class="tool-label">${label}</span><span class="tool-title"></span><span class="tool-meta"></span></div><div class="tool-detail"></div>`;
     const meta = el.querySelector('.tool-meta');
@@ -522,8 +523,8 @@ export class ChatView {
           el.querySelector('.tool-label').textContent = 'Proposed a lesson';
           el.querySelector('.tool-title').textContent = r.title ? `— ${r.title}` : '';
           detail.textContent = 'Saved to the inbox for Filip';
-        } else if (name === 'inspect_part') {
-          el.querySelector('.tool-label').textContent = 'Measured the part';
+        } else if (name === 'inspect_part' || name === 'read_cad_file') {
+          el.querySelector('.tool-label').textContent = name === 'read_cad_file' ? 'Looked in the CAD file' : 'Measured the part';
           el.querySelector('.tool-title').textContent = r.title ? `— ${r.title}` : '';
           detail.innerHTML = '<div class="tool-result"><button class="link details">show</button></div><pre class="report" hidden></pre>';
           detail.querySelector('.report').textContent = r.text || '';

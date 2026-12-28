@@ -4,8 +4,9 @@
 // the whole site — use it whenever the site is reachable from other machines), CNCSIM_TOOLS_DIR (a folder
 // with TurnTools.ini / MillTools.millreg to offer in "Import from CncSimulator5"), DATA_DIR (keep the work
 // — programs, jobs, settings, tool libraries, the target model — and the saved projects on the server
-// instead of in each browser).
+// instead of in each browser), PYTHON (python3: reads Fusion and DXF files, cad/requirements.txt).
 import http from 'node:http';
+import { spawn } from 'node:child_process';
 import { timingSafeEqual, createHash } from 'node:crypto';
 import { createReadStream, createWriteStream, readFileSync } from 'node:fs';
 import { mkdir, readFile, readdir, rename, rm, stat, unlink, writeFile } from 'node:fs/promises';
@@ -165,6 +166,26 @@ const READ_TOOL = {
   description: 'Return the full program of another operation of the job (its text, its brief and its latest simulation report). The context only carries the active operation\'s program; read another one before editing it or when its details matter.',
   input_schema: { type: 'object', properties: { operation: { type: 'string', description: 'Operation name, e.g. "OP10".' } }, required: ['operation'] },
 };
+// a Fusion design or a DXF holds more than its shape (public/js/model/cad.js)
+const READ_CAD_TOOL = {
+  name: 'read_cad_file',
+  description:
+    'Look up what a Fusion design (.f3d, .f3z) or DXF drawing from the user holds besides the shape. The message carries a summary with its sections. ' +
+    'Fusion: "parameters" (names, values and the expressions behind them), "timeline" (features in order with their dimensions), "sketches" (lines, arcs and circles with coordinates), ' +
+    '"components" (bodies, sizes, materials), "cam" (setups, operations and tools with feeds, speeds, stepdowns and heights). ' +
+    'DXF: "contours" (every line and arc in travelling order), "circles", "dimensions", "texts", "points". ' +
+    'Without section: the summary again. Lengths are in mm.',
+  input_schema: {
+    type: 'object',
+    properties: {
+      section: { type: 'string', enum: ['components', 'parameters', 'timeline', 'sketches', 'cam', 'contours', 'circles', 'dimensions', 'texts', 'points'] },
+      item: { type: 'string', description: 'One entry in full, by name ("Sketch 3", "Contour 1", "T2", an operation) or any text it contains (a parameter name).' },
+      file: { type: 'string', description: 'File name, when there is more than one.' },
+      from: { type: 'integer', description: 'Where to go on in a long section, as the last answer said.' },
+    },
+  },
+  eager_input_streaming: true,
+};
 // the shop book (Iteration 2): lessons Claude proposes go to Filip's inbox, never straight into the book
 const PROPOSE_TOOL = {
   name: 'propose_lesson',
@@ -202,7 +223,7 @@ const READ_BOOK_TOOL = {
 // features: iteration2 (from the browser); memory, memoryText (set by the server: the book's INDEX.md in the built-in
 // chat); console (the Console agent's definition, agent/setup.mjs). With none of them set: today's tools and prompt.
 export function toolsFor(features) {
-  let tools = features?.iteration2 ? [withBrief(TOOLS[0]), withBrief(EDIT_TOOL), READ_TOOL, ...TOOLS.slice(1)] : TOOLS;
+  let tools = features?.iteration2 ? [withBrief(TOOLS[0]), withBrief(EDIT_TOOL), READ_TOOL, ...TOOLS.slice(1), READ_CAD_TOOL] : TOOLS;
   if (features?.memory) tools = [...tools, ...(features.console ? [] : [READ_BOOK_TOOL]), PROPOSE_TOOL];
   if (features?.console) tools = tools.map(({ eager_input_streaming, ...tool }) => tool); // Managed Agents do not stream tool input
   return tools;
@@ -486,6 +507,7 @@ async function mockStream(body, send) {
 // write so a page can tell that another device saved something since it loaded.
 // --------------------------------------------------------------------------
 const DATA_DIR = process.env.DATA_DIR || '';
+const PYTHON = process.env.PYTHON || 'python3';
 const STORE_KEY = /^[A-Za-z0-9._-]{1,80}$/;
 const BLOB_LIMIT = 300 * 1024 * 1024;
 let storeRev = 0;
@@ -518,6 +540,47 @@ function saveBody(req, file, limit) {
 
 const sendJson = (res, status, o) => { res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(o)); };
 initAgent({ DATA_DIR, describeError, sendJson, readJson, toolsFor, systemPromptFor, MODELS, EFFORTS });
+
+// --------------------------------------------------------------------------
+// Fusion and DXF files: cad/read.py turns the body of POST /api/cad?name=… into JSON (a design's bodies as STEP and the
+// rest of it as text). One at a time, in a process of its own: a file can be large, and it is only data to read.
+// --------------------------------------------------------------------------
+const CAD_LIMIT = 120 * 1024 * 1024;
+let cadQueue = Promise.resolve();
+function readCadFile(name, data) {
+  return new Promise((resolve) => {
+    const child = spawn(PYTHON, ['-I', join(ROOT, 'cad', 'read.py'), name], { env: { PATH: process.env.PATH, HOME: '/tmp', LANG: 'C.UTF-8', PYTHONDONTWRITEBYTECODE: '1', OPENBLAS_NUM_THREADS: '1', CAD_MEMORY_MB: process.env.CAD_MEMORY_MB || '1400' } });
+    const out = [];
+    let err = '', late = false;
+    const timer = setTimeout(() => { late = true; child.kill('SIGKILL'); }, 180_000);
+    child.stdout.on('data', (c) => out.push(c));
+    child.stderr.on('data', (c) => { err = (err + c).slice(-2000); });
+    child.stdin.on('error', () => {}); // it stopped before reading everything
+    child.on('error', (e) => { clearTimeout(timer); resolve({ error: e.code === 'ENOENT' ? 'this server cannot read Fusion and DXF files (Python is missing)' : e.message }); });
+    child.on('close', (code) => {
+      clearTimeout(timer);
+      if (err) console.error(`[cad] ${name}: ${err.trim().split('\n').pop()}`);
+      if (late) return resolve({ error: 'reading it took more than three minutes' });
+      try { resolve(JSON.parse(Buffer.concat(out).toString('utf8'))); } catch { resolve({ error: code ? 'the file is too large or damaged' : 'the reader gave no answer' }); }
+    });
+    child.stdin.end(data);
+  });
+}
+async function handleCad(req, res, url) {
+  const name = String(url.searchParams.get('name') || '').replace(/[\u0000-\u001f/\\]/g, '_').slice(-200);
+  if (!/\.(f3d|f3z|dxf)$/i.test(name)) return sendJson(res, 400, { error: 'not a Fusion or DXF file' });
+  const chunks = [];
+  let size = 0;
+  for await (const c of req) {
+    size += c.length;
+    if (size > CAD_LIMIT) return sendJson(res, 413, { error: 'larger than 120 MB' });
+    chunks.push(c);
+  }
+  const turn = cadQueue.then(() => readCadFile(name, Buffer.concat(chunks)));
+  cadQueue = turn.catch(() => {});
+  const r = await turn;
+  return sendJson(res, r.error ? 422 : 200, r);
+}
 
 async function handleStore(req, res, url) {
   const m = /^\/api\/(store|blob)(?:\/([^/]+))?$/.exec(url.pathname);
@@ -722,6 +785,7 @@ const server = http.createServer(async (req, res) => {
       return;
     }
     if (url.pathname.startsWith('/api/memory') && await handleMemory(req, res, url) !== false) return;
+    if (url.pathname === '/api/cad' && req.method === 'POST') { await handleCad(req, res, url); return; }
     if (url.pathname.startsWith('/api/store') || url.pathname.startsWith('/api/blob') || url.pathname === '/api/backup') {
       if (!DATA_DIR) { sendJson(res, url.pathname === '/api/store' && req.method === 'GET' ? 200 : 404, { enabled: false }); return; }
       if (await handleStore(req, res, url) !== false) return;

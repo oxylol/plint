@@ -50,7 +50,7 @@ export function initProjects({ enabled, state, store, idb, syncEditorToOp, loadJ
     if (!ops.some((o) => o.text.trim())) { toast('Nothing to save yet'); return false; }
     if (!id) id = newId();
     const m = state.model;
-    const body = { name, ops, subprograms: state.subprograms, model: m ? { name: m.name, format: m.format, triCount: m.triCount, bounds: m.bounds, warnings: m.warnings || [], placement: state.placement } : null };
+    const body = { name, ops, subprograms: state.subprograms, model: m ? { name: m.name, format: m.format, triCount: m.triCount, bounds: m.bounds, warnings: m.warnings || [], ...(m.design ? { design: m.design } : {}), placement: state.placement } : null };
     try {
       // the triangles go up only when the project does not have this model yet
       if (m && !(id === current?.id && current.modelSig === modelSig())) {

@@ -5,6 +5,7 @@ import { simulateJob, opNames, toolEnvelopes } from './sim/job.js';
 import { parseSetup, describeSetup } from './gcode/setup.js';
 import { partSummary, viewDetail, section, probe } from './sim/inspect.js';
 import { readModel, isModelFile, defaultPlacement, buildTarget, targetSummary, compareTarget, describePlacement } from './model/model.js';
+import { isDxfFile, readCad, svgToPng, designBrief, designInline, readDesign } from './model/cad.js';
 import { invertX as invX, applyX as appX } from './sim/voxelsim.js';
 import { Viewer } from './view/viewer.js';
 import { Editor } from './editor.js';
@@ -93,7 +94,7 @@ const state = {
   manualStock: store.get('manualStock', { mill: { kind: 'box', min: [-50, -50, -20], max: [50, 50, 0] }, lathe: { kind: 'lathe', diameter: 50, length: 80, faceStock: 0, innerDiameter: 0 } }),
   settings: { ...SETTINGS_DEFAULTS, ...store.get('settings', {}) },
   result: null, runner: null, sim: null, issues: [],
-  model: null, placement: null, target: null, attachments: [],
+  model: null, placement: null, target: null, attachments: [], cadFiles: [],
   time: 0, total: 0, playing: false, lastFrame: 0,
   versions: [], versionSeq: 0,
   wroteThisRun: false,
@@ -532,7 +533,7 @@ function saveJob() {
     const bytes = new Uint8Array(m.tris.buffer, m.tris.byteOffset, m.tris.byteLength);
     let bin = '';
     for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-    job.model = { name: m.name, format: m.format, placement: state.placement, tris: btoa(bin) };
+    job.model = { name: m.name, format: m.format, placement: state.placement, tris: btoa(bin), ...(m.design ? { design: m.design } : {}) };
   }
   download(JSON.stringify(job, null, 1), jobFileName(), 'application/json');
 }
@@ -556,7 +557,7 @@ function loadJob(job, name, { quiet = false } = {}) {
     }
     let mn = [Infinity, Infinity, Infinity], mx = [-Infinity, -Infinity, -Infinity];
     for (let i = 0; i < tris.length; i += 3) for (let k = 0; k < 3; k++) { mn[k] = Math.min(mn[k], tris[i + k]); mx[k] = Math.max(mx[k], tris[i + k]); }
-    const model = { name: job.model.name, format: job.model.format, tris, triCount: tris.length / 9, bounds: { min: mn, max: mx } };
+    const model = { name: job.model.name, format: job.model.format, tris, triCount: tris.length / 9, bounds: { min: mn, max: mx }, ...(job.model.design ? { design: job.model.design } : {}) };
     setModel(model, job.model.placement);
     idb.set('model', { ...model, placement: job.model.placement });
   } else if (state.model) removeModel();
@@ -1281,12 +1282,13 @@ async function loadModelFile(file) {
     const model = await readModel(file.name, new Uint8Array(await file.arrayBuffer()));
     const pl = defaultPlacement(model, state.ops[0].machine);
     setModel(model, pl);
-    idb.set('model', { name: model.name, format: model.format, tris: model.tris, triCount: model.triCount, bounds: model.bounds, warnings: model.warnings, placement: pl });
+    idb.set('model', { name: model.name, format: model.format, tris: model.tris, triCount: model.triCount, bounds: model.bounds, warnings: model.warnings, ...(model.design ? { design: model.design } : {}), placement: pl });
     toast(state.settings.hideClaude ? `Target: ${model.name} — every operation is now compared with it` : `Target: ${model.name} — Claude now gets its measured features and a comparison with every operation`, 5000);
     for (const w of model.warnings || []) toast(w);
   } catch (e) {
     console.error(e);
-    toast(`Could not read ${file.name}: ${e.message}`, 5000);
+    toast(`Could not read ${file.name}: ${e.message}${e.design && !state.settings.hideClaude ? ' — its parameters and history are attached for Claude' : ''}`, e.design ? 12000 : 5000);
+    if (e.design && !state.settings.hideClaude) { state.attachments.push({ kind: 'cad', name: file.name, design: e.design }); renderAttachments(); }
   } finally {
     busy.hidden = true;
     busy.textContent = 'Simulating…';
@@ -1324,12 +1326,12 @@ function renderTarget() {
   $('#targetCompare').hidden = !t;
   if (!t) {
     $('#targetInfo').innerHTML = state.settings.hideClaude
-      ? 'No model loaded. Load an STL, STEP, IGES, OBJ or 3MF of the finished part: every operation is compared with it.'
-      : 'No model loaded. Load (or drop on the chat) an STL, STEP, IGES, OBJ or 3MF of the finished part: Claude gets its measured features, and every operation is compared with it — no screenshots needed.';
+      ? 'No model loaded. Load a STEP, Fusion (F3D, F3Z), IGES, STL, OBJ or 3MF file of the finished part: every operation is compared with it.'
+      : 'No model loaded. Load (or drop on the chat) a STEP, Fusion (F3D, F3Z), IGES, STL, OBJ or 3MF file of the finished part: Claude gets its measured features, and every operation is compared with it — no screenshots needed.';
     return;
   }
   const b = t.bounds, sz = [0, 1, 2].map((k) => n1(b.max[k] - b.min[k]));
-  $('#targetInfo').innerHTML = `<b>${escapeHtml(t.name)}</b> · ${t.format.toUpperCase()} · ${t.triCount.toLocaleString()} triangles · ${sz.join(' × ')} mm · ${(t.volume / 1000).toFixed(2)} cm³<div class="muted">Placed in ${escapeHtml(opName(0))}'s work coordinates: ${escapeHtml(describePlacement(state.placement))} → X${n1(b.min[0])}..${n1(b.max[0])} Y${n1(b.min[1])}..${n1(b.max[1])} Z${n1(b.min[2])}..${n1(b.max[2])}</div>`;
+  $('#targetInfo').innerHTML = `<b>${escapeHtml(t.name)}</b> · ${t.format.toUpperCase()} · ${t.triCount.toLocaleString()} triangles · ${sz.join(' × ')} mm · ${(t.volume / 1000).toFixed(2)} cm³${state.model.design ? `<div class="muted">From Fusion${state.settings.hideClaude ? '' : ', for Claude to look up'}: ${escapeHtml(state.model.design.sections.map((s) => `${s.items.length} ${{ cam: 'CAM entries', timeline: 'timeline steps' }[s.id] || s.id}`.replace(/^(1 .*)s$/, '$1').replace(/^1 CAM entrie$/, '1 CAM entry').replace(/^(1 timeline step).*/, '$1')).join(' · '))}</div>` : ''}<div class="muted">Placed in ${escapeHtml(opName(0))}'s work coordinates: ${escapeHtml(describePlacement(state.placement))} → X${n1(b.min[0])}..${n1(b.max[0])} Y${n1(b.min[1])}..${n1(b.max[1])} Z${n1(b.min[2])}..${n1(b.max[2])}</div>`;
   const pl = state.placement;
   const set = (k, v) => { const el = $(`#targetPlace [data-pl="${k}"]`); if (el) el.value = v; };
   set('up', pl.up); set('rotZ', String(pl.rotZ || 0)); set('align', pl.align); set('scale', String(pl.scale || 1));
@@ -1464,12 +1466,18 @@ async function addAttachments(files) {
       if (f.type === 'application/pdf' || /\.pdf$/i.test(name)) {
         if (f.size > 30e6) { toast(`${name} is larger than 30 MB`); continue; }
         state.attachments.push({ kind: 'pdf', name, data: await fileToBase64(f) });
+      } else if (isDxfFile(name)) {
+        toast(`Reading ${name}…`);
+        const { svg, notes, design } = await readCad(name, new Uint8Array(await f.arrayBuffer()));
+        const image = svg ? await svgToPng(svg).catch(() => null) : null;
+        state.attachments.push({ kind: 'cad', name, design, ...(image ? { mediaType: 'image/png', data: image } : {}) });
+        toast(notes[0] ? `${name}: ${notes[0]}` : `${name}: ${design.summary.split('. ')[0]}`, 5000);
       } else if (f.type.startsWith('image/')) {
         state.attachments.push(await imageAttachment(f));
       } else if (/\.(nc|tap|gcode|ngc|cnc|mpf|txt)$/i.test(name)) {
         const text = await readTextFile(f);
         addOp({ text, fileName: name, machine: detectMachine(text) || state.machine });
-      } else toast(`${name}: attach drawings (PNG, JPG, PDF) or 3D models (STL, STEP, IGES, OBJ, 3MF)`);
+      } else toast(`${name}: attach drawings (DXF, PDF, PNG, JPG) or 3D models (STEP, Fusion F3D/F3Z, IGES, STL, OBJ, 3MF)`);
     } catch (e) {
       toast(`Could not attach ${name}: ${e.message}`);
     }
@@ -1480,7 +1488,7 @@ async function addAttachments(files) {
 function renderAttachments() {
   const el = $('#attachments');
   el.hidden = !state.attachments.length;
-  el.innerHTML = state.attachments.map((a, i) => `<span class="att" title="${escapeHtml(a.name)}">${a.kind === 'image' ? `<img src="data:${a.mediaType};base64,${a.data}" alt="">` : '<span class="ic">PDF</span>'}<span class="nm">${escapeHtml(a.name)}</span><button type="button" data-att="${i}" title="Remove">×</button></span>`).join('');
+  el.innerHTML = state.attachments.map((a, i) => `<span class="att" title="${escapeHtml(a.name)}">${a.data && a.kind !== 'pdf' ? `<img src="data:${a.mediaType};base64,${a.data}" alt="">` : `<span class="ic">${a.kind === 'cad' ? escapeHtml(a.name.split('.').pop().toUpperCase()) : 'PDF'}</span>`}<span class="nm">${escapeHtml(a.name)}</span><button type="button" data-att="${i}" title="Remove">×</button></span>`).join('');
 }
 $('#attachments').onclick = (e) => {
   const b = e.target.closest('[data-att]');
@@ -1616,6 +1624,7 @@ function buildContext() {
     o.push('<target_model>');
     o.push(`The user loaded a 3D model of the finished part. It is placed in the job's part frame (${state.ops.length > 1 ? `${names[0]}'s` : 'the program\'s'} work coordinates) and every operation's result is compared with it (see "Compared with the target model" in each report). Its measured features, in ${names[state.active]}'s work coordinates:`);
     o.push(targetSummary(state.target, outs[state.active] || state.out));
+    if (state.model.design) o.push(designBrief(state.model.design, it2()));
     o.push('</target_model>');
   }
   // the other operations: program + short report (the active one comes last, in full).
@@ -2044,6 +2053,13 @@ const agent = new ClaudeAgent({
       card?.done({ title: `${names[i]} · ${title}`, text: txt });
       return { content: `${names[i]} (${out.op.fileName}, ${out.op.machine}), work coordinates of ${names[i]}:\n${txt}` };
     },
+    // what a Fusion design or a DXF holds besides the shape (model/cad.js)
+    async read_cad_file(input, card) {
+      const designs = [...(state.model?.design ? [state.model.design] : []), ...state.cadFiles];
+      const r = readDesign(designs, input);
+      card?.done(r.error ? { error: r.error } : { title: r.title, text: r.text });
+      return r.error ? { content: r.error, isError: true } : { content: r.text };
+    },
     async view_simulation(input, card) {
       if (input.operation) {
         const names = opNames(state.ops).map((n) => n.toUpperCase());
@@ -2082,16 +2098,19 @@ async function send(textOverride) {
   if (!text || agent.busy) return;
   ta.value = '';
   showTab('claude');
-  const images = state.attachments.filter((a) => a.kind === 'image').map((a) => ({ mediaType: a.mediaType, data: a.data }));
+  const cads = state.attachments.filter((a) => a.kind === 'cad');
+  const images = state.attachments.filter((a) => a.data && a.kind !== 'pdf').map((a) => ({ mediaType: a.mediaType, data: a.data }));
   const documents = state.attachments.filter((a) => a.kind === 'pdf').map((a) => ({ name: a.name, data: a.data }));
   if ($('#attachView').checked) {
     const [cap] = viewer.capture([viewer.lastView || 'iso']);
     images.push({ mediaType: 'image/jpeg', data: cap.dataUrl.split(',')[1] });
     $('#attachView').checked = false;
   }
+  // read_cad_file finds them for as long as this page is open; a file sent again replaces the older one
+  for (const a of cads) state.cadFiles = [...state.cadFiles.filter((d) => d.name !== a.design.name), a.design];
   state.attachments = [];
   renderAttachments();
-  await agent.send(text, { images, documents });
+  await agent.send(text, { images, documents, cads: cads.map((a) => ({ name: a.name, text: designInline(a.design, it2()) })) });
 }
 function askFix() {
   send('The simulator reports problems with the current program (see the latest simulation report). Fix them and keep everything else as it is.');
@@ -2299,5 +2318,5 @@ if (state.ops.some((op) => op.text.trim())) {
 }
 autoImportRegisters();
 renderTarget();
-idb.get('model').then((m) => { if (m?.tris && !state.model) setModel({ name: m.name, format: m.format, tris: m.tris, triCount: m.triCount, bounds: m.bounds, warnings: m.warnings }, m.placement); });
+idb.get('model').then((m) => { if (m?.tris && !state.model) setModel({ name: m.name, format: m.format, tris: m.tris, triCount: m.triCount, bounds: m.bounds, warnings: m.warnings, ...(m.design ? { design: m.design } : {}) }, m.placement); });
 window.cncStudio = { state, simulate, buildReport, buildContext, viewer, editor, agent, loadModelFile, projects };

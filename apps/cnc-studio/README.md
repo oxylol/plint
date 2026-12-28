@@ -30,9 +30,11 @@ see [DEPLOY.md](DEPLOY.md).
   the cut envelope per tool — and the **measured geometry** of the result (see below), which is how it checks its work.
   Every version Claude writes can be restored from the chat or the *Versions* menu.
 - **Attach drawings and models.** 📎 *Attach*, drag-and-drop or paste onto the chat:
-  - drawings (PNG, JPG, PDF) go to Claude as images / documents;
-  - a 3D model of the finished part (STEP, IGES, STL, OBJ, 3MF — STEP/IGES are read by OpenCascade compiled to
-    WebAssembly, in a worker) becomes the job's **target**. It is drawn as a green ghost, placed in the first
+  - drawings (DXF, PDF, PNG, JPG) go to Claude; a DXF as exact geometry (contours, holes, dimensions, texts) with a
+    picture;
+  - a 3D model of the finished part (STEP, Fusion F3D/F3Z, IGES, STL, OBJ, 3MF — STEP/IGES are read by OpenCascade
+    compiled to WebAssembly, in a worker; a Fusion design is turned into STEP on the server, and Claude can look up its
+    parameters, timeline, sketches and CAM setups) becomes the job's **target**. It is drawn as a green ghost, placed in the first
     operation's coordinates (Stock tab: axis, rotation, zero, units, shift), can size the stock (*Stock from model*),
     and every operation is compared with it: material still to remove and gouges, with location and volume.
 - **Operations / setups.** The tabs above the editor are the job's operations (OP10, OP20, …). `+` adds the next one
@@ -190,6 +192,7 @@ node test/job.mjs             # multi-setup jobs: flips, stock hand-off, lathe�
 node test/voxel.mjs           # 3D material engine: cutting, volumes, meshing, lathe/heightmap conversion
 node test/inspect.mjs         # measured geometry Claude gets (features, holes, profiles, sections, probes)
 node test/model.mjs           # STL/OBJ/3MF/STEP readers, target placement, stock-vs-target comparison
+node test/cad.mjs             # Fusion and DXF: what Claude gets, the guard on the shape, the reader (in the app's image)
 node test/threads.mjs         # threads vs target models: cosmetic, modeled and wrong threads, tapped holes
 node test/engagement.mjs      # tool engagement of known cuts (slot, stepover, plunge, air, lathe depth of cut)
 node test/export.mjs          # export: standard content only, subprograms built in, same toolpath
@@ -210,6 +213,7 @@ node test/mock-server.mjs     # run the app with a scripted Claude (no API key) 
 | `public/js/gcode/setup.js` | Setup directives and part → work transforms |
 | `public/js/sim/` | Material removal (mill heightmap, 3D voxel field, lathe profile), playback runner, jobs (`job.js`), measured geometry (`inspect.js`) |
 | `public/js/model/` | 3D model readers (STL, OBJ, 3MF, STEP/IGES via `occt-import-js`), target placement and comparison |
+| `cad/` | Fusion (`.f3d`, `.f3z`) and DXF reader in Python, run by `/api/cad`; `public/js/model/cad.js` is its browser side. See `cad/README.md` |
 | `public/js/view/` | three.js scene, surface-nets mesher |
 | `public/js/claude.js` | Browser-side agent loop (streaming, tool execution, chat rendering) |
 | `public/js/app.js` | UI glue |

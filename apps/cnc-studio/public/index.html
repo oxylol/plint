@@ -154,7 +154,7 @@
             <select id="effortSelect" class="select small" title="Effort — how hard Claude thinks">
               <option value="low">low</option><option value="medium">medium</option><option value="high" selected>high</option><option value="xhigh">xhigh</option><option value="max">max</option>
             </select>
-            <button class="btn small ghost" id="btnAttach" title="Attach a drawing (PNG/JPG/PDF) or a 3D model of the part (STL, STEP, IGES, OBJ, 3MF) — or drop / paste it here">📎 Attach</button>
+            <button class="btn small ghost" id="btnAttach" title="Attach a drawing (DXF, PDF, PNG, JPG) or a 3D model of the part (STEP, Fusion F3D/F3Z, IGES, STL, OBJ, 3MF) — or drop / paste it here">📎 Attach</button>
             <label class="check" title="Attach a screenshot of the current 3D view (rarely needed: Claude gets the simulation as measured data)"><input type="checkbox" id="attachView"> view</label>
             <div class="spacer"></div>
             <button class="btn small ghost" id="btnNewChat" title="Start a new conversation">New chat</button>
@@ -223,8 +223,8 @@
   </main>
 
   <input type="file" id="fileInput" accept=".nc,.txt,.tap,.gcode,.ngc,.cnc,.mpf,.h,.min,.eia,.ptp,.json" multiple hidden>
-  <input type="file" id="attachInput" accept="image/png,image/jpeg,image/webp,image/gif,.pdf,.stl,.obj,.3mf,.step,.stp,.iges,.igs,.brep" multiple hidden>
-  <input type="file" id="modelInput" accept=".stl,.obj,.3mf,.step,.stp,.iges,.igs,.brep" hidden>
+  <input type="file" id="attachInput" accept="image/png,image/jpeg,image/webp,image/gif,.pdf,.dxf,.stl,.obj,.3mf,.step,.stp,.iges,.igs,.brep,.f3d,.f3z" multiple hidden>
+  <input type="file" id="modelInput" accept=".stl,.obj,.3mf,.step,.stp,.iges,.igs,.brep,.f3d,.f3z" hidden>
   <input type="file" id="opFileInput" accept=".nc,.txt,.tap,.gcode,.ngc,.cnc,.mpf,.h,.min,.eia,.ptp" multiple hidden>
   <input type="file" id="subInput" accept=".nc,.txt,.tap,.gcode,.ngc,.cnc,.mpf,.h,.min,.eia,.ptp" multiple hidden>
 

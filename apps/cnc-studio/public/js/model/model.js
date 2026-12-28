@@ -4,23 +4,52 @@
 import { VoxelSim, IDENTITY, mulXform, rotX, rotY, rotZ, translate, applyX, invertX, snapX } from '../sim/voxelsim.js';
 import { partSummary, materialField, profileSummary, boundsUnder } from '../sim/inspect.js';
 import { programThreads, tapDrillOf, threadSource, holeAt } from '../sim/threads.js';
+import { isFusionFile, readCad } from './cad.js';
 
 const fx = (v, d = 2) => { const s = (Math.abs(v) < 0.5 * 10 ** -d ? 0 : v).toFixed(d); return s.includes('.') ? s.replace(/\.?0+$/, '') || '0' : s; };
 
-export const MODEL_EXTS = ['stl', 'obj', '3mf', 'step', 'stp', 'iges', 'igs', 'brep'];
+export const MODEL_EXTS = ['stl', 'obj', '3mf', 'step', 'stp', 'iges', 'igs', 'brep', 'f3d', 'f3z'];
 export const isModelFile = (name) => MODEL_EXTS.includes(String(name).split('.').pop().toLowerCase());
 
 // ---------------------------------------------------------------- readers
 export async function readModel(name, bytes) {
   const ext = String(name).split('.').pop().toLowerCase();
-  let tris, warnings = [];
+  let tris, design, warnings = [];
   if (ext === 'stl') tris = parseSTL(bytes);
   else if (ext === 'obj') tris = parseOBJ(new TextDecoder().decode(bytes));
   else if (ext === '3mf') ({ tris, warnings } = await parse3MF(bytes));
   else if (['step', 'stp', 'iges', 'igs', 'brep'].includes(ext)) tris = meshesToTris(await occtRead(ext === 'stp' ? 'step' : ext === 'igs' ? 'iges' : ext, bytes));
+  else if (isFusionFile(name)) ({ tris, warnings, design } = await readFusion(name, bytes));
   else throw new Error(`Unsupported model format .${ext}`);
   if (!tris || tris.length < 9) throw new Error('No triangles found in the model');
-  return { name, format: ext === 'stp' ? 'step' : ext === 'igs' ? 'iges' : ext, tris, triCount: tris.length / 9, bounds: trisBounds(tris), warnings };
+  return { name, format: ext === 'stp' ? 'step' : ext === 'igs' ? 'iges' : ext, tris, triCount: tris.length / 9, bounds: trisBounds(tris), warnings, ...(design ? { design } : {}) };
+}
+
+// a Fusion design: the server writes its visible bodies as STEP, which goes the way of every STEP. A body that does not
+// come out whole stops the load: a target with a face missing would be compared as if it were the part. The rest of
+// the design (parameters, timeline, CAM) then still comes along on the error.
+async function readFusion(name, bytes) {
+  const { step, bodies, problems, notes, design } = await readCad(name, bytes);
+  const fail = (why) => Object.assign(new Error(why), { design });
+  if (problems.length) throw fail(`${problems.slice(0, 3).join('; ')}${problems.length > 3 ? ` and ${problems.length - 3} more` : ''}. Hide what is not the part in Fusion, or export the part as STEP`);
+  if (!step) throw fail('there is no solid body in the design');
+  const result = await occtRead('step', new TextEncoder().encode(step), { check: true, limit: 5 * 60_000 }).catch((e) => { throw fail(`${e.message}. Hide everything but the part in Fusion`); });
+  if (!result?.success) throw fail('its bodies could not be built');
+  const bad = brokenBodies(result, bodies);
+  if (bad) throw fail(`${bad}. Export the part as STEP from Fusion instead`);
+  return { tris: meshesToTris(result), warnings: notes, design };
+}
+
+// every solid must be there, closed, and as large as Fusion says → what is wrong, or ''
+export function brokenBodies(result, bodies) {
+  const names = bodies.flatMap((b) => Array(b.solids).fill(b));
+  if (result.meshes.length !== names.length) return `only ${result.meshes.length} of ${names.length} bodies could be built`;
+  const bad = new Set();
+  result.meshes.forEach((m, i) => {
+    const b = names[i], box = trisBounds(m.attributes.position.array);
+    if (m.open || b.solids === 1 && [0, 1, 2].some((k) => box.min[k] > b.min[k] + 0.05 || box.max[k] < b.max[k] - 0.05)) bad.add(b.name);
+  });
+  return bad.size ? `${[...bad].slice(0, 3).join(', ')}${bad.size > 3 ? ` and ${bad.size - 3} more` : ''} did not come out whole` : '';
 }
 
 export function parseSTL(bytes) {
@@ -130,7 +159,7 @@ function mulT(A, B) {
 // STEP / IGES / BREP through OpenCascade (occt-import-js, WebAssembly) in a worker
 let occtWorker = null, occtSeq = 0;
 const occtWaiting = new Map();
-function occtRead(format, bytes) {
+function occtRead(format, bytes, { check = false, limit = 0 } = {}) {
   if (typeof Worker === 'undefined') throw new Error('STEP/IGES import needs the browser (WebAssembly worker)');
   if (!occtWorker) {
     occtWorker = new Worker('/js/model/occt-worker.js');
@@ -139,9 +168,13 @@ function occtRead(format, bytes) {
   }
   const id = ++occtSeq;
   return new Promise((resolve, reject) => {
-    occtWaiting.set(id, { resolve, reject });
+    const timer = limit && setTimeout(() => { // no way to stop the reader but to end its worker
+      for (const w of occtWaiting.values()) w.reject(new Error(`building it took more than ${limit / 60000} minutes`));
+      occtWaiting.clear(); occtWorker?.terminate(); occtWorker = null;
+    }, limit);
+    occtWaiting.set(id, { resolve: (r) => { clearTimeout(timer); resolve(r); }, reject: (e) => { clearTimeout(timer); reject(e); } });
     const buf = bytes.slice().buffer;
-    occtWorker.postMessage({ id, format, buffer: buf, params: { linearUnit: 'millimeter', linearDeflectionType: 'absolute_value', linearDeflection: 0.01, angularDeflection: 0.15 } }, [buf]);
+    occtWorker.postMessage({ id, format, check, buffer: buf, params: { linearUnit: 'millimeter', linearDeflectionType: 'absolute_value', linearDeflection: 0.01, angularDeflection: 0.15 } }, [buf]);
   });
 }
 

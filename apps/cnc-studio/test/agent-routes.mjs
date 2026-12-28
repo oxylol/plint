@@ -397,7 +397,7 @@ try {
   process.env.CNC_SETUP = '1';
   const { toolsFor } = await import('../server.js');
   const consoleTools = toolsFor({ iteration2: true, memory: true, console: true });
-  ok(consoleTools.length === 6 && !consoleTools.some((t) => t.name === 'read_book') && consoleTools.some((t) => t.name === 'propose_lesson') && !consoleTools.some((t) => t.eager_input_streaming), 'the Console agent\'s tools have propose_lesson but no read_book (it reads its mount) and no eager streaming');
+  ok(consoleTools.length === 7 && !consoleTools.some((t) => t.name === 'read_book') && consoleTools.some((t) => t.name === 'propose_lesson') && !consoleTools.some((t) => t.eager_input_streaming), 'the Console agent\'s tools have propose_lesson but no read_book (it reads its mount) and no eager streaming');
   const fullLists = log.filter((e) => e.k === 'mem-list' && e.store === 'memstore_book' && e.query.view === 'full');
   ok(fullLists.length >= 2 && fullLists.every((e) => Number(e.query.limit || 20) <= 20) && fullLists.some((e) => e.query.page), 'the book is read with view=full, 20 at a time, paging through');
 

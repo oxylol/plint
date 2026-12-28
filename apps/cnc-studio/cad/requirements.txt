@@ -1,0 +1,3 @@
+buildf3d==0.5.1
+ezdxf==1.4.5
+pillow==12.0.0

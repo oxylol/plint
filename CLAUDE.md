@@ -136,6 +136,10 @@ What to know before touching one. The rest is in its README.
   on 2026-12-21 (ten files, milling only). The "(test)" set in the same workspace is for scratch
   tests only (setup `--suffix " (test)"` with a scratch `DATA_DIR`); the workspace's other agents
   (Ultron's and others) are not CNC Studio's: never touch them.
+  Since 2026-12-28 it takes Fusion designs (`.f3d`, `.f3z`: the target part, with parameters, timeline, sketches and
+  CAM for Claude to look up) and DXF drawings: read by Python in the same container (`cad/`, its README says how it
+  was checked and what it does not read). To deploy only this app: `docker build -t plint/cnc-studio:local
+  apps/cnc-studio && plint up cnc`; `plint sync` rebuilds every stack and can restart Stocks with it.
 - **Polybot**: paper mode until `POLY_PRIVATE_KEY`, `POLY_WALLET` and `POLY_LIVE=1` are in `.env`.
   Strategies side by side: consensus (`POLY_*`, extra setups in `POLY_VARIANTS`), credible/smart
   (`CR_*`), underdog (`UD_*`), forecast (`FC_*`), collector (`CL_*`), afternoon (`AF_*`). `POLY_OFF` in the
