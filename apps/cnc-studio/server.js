@@ -35,6 +35,7 @@ function authorized(req) {
 // price: US$ per million tokens — input, output, cache read (cache writes cost 1.25 × input)
 export const MODELS = [
   { id: 'claude-opus-5-5', label: 'Claude Opus 5.5', fallbacks: true, price: { in: 4, out: 20, cacheRead: 0.2 } },
+  { id: 'claude-opus-5-6', label: 'Claude Opus 5.6', fallbacks: true, price: { in: 4, out: 20, cacheRead: 0.2 } },
   { id: 'claude-sonnet-5-5', label: 'Claude Sonnet 5.5', fallbacks: true, price: { in: 2, out: 10, cacheRead: 0.2 } },
   { id: 'claude-fable-5-1', label: 'Claude Fable 5.1', fallbacks: true, price: { in: 10, out: 50, cacheRead: 0.25 } },
   { id: 'claude-haiku-5-5', label: 'Claude Haiku 5.5', fallbacks: false, price: { in: 0.1, out: 0.5, cacheRead: 0.01 } }, // no server-side fallback for Haiku
