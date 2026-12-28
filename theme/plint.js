@@ -63,6 +63,7 @@
     ["accrete", "accrete", "Accrete", 5240],
     ["chimera", "chimera", "Chimera", 5270],
     ["tract", "tract", "Tract", 5280],
+    ["poe2", "poe2", "PoE2", 5290],
     ["stremio", "stremio", "Stremio", 8095],
     ["spiderfoot", "spider", "SpiderFoot", 5260],
     ["tfwr", "tfwr", "TFWR map", ""],

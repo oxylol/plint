@@ -1,0 +1,31 @@
+# ─────────────────────────────────────────────────────────────
+#  Plint · poe2 stack
+#  Path of Exile 2 build planner: plan a build, see how it fights,
+#  search for a better one, make guides and shopping lists. Its code is
+#  a private repo of its own (oxylol/poe2-build-sim), so it is not here:
+#  apps/poe2/build.sh makes the image, `plint sync` only starts it.
+# ─────────────────────────────────────────────────────────────
+name: poe2
+
+services:
+  poe2:
+    image: plint/poe2:local
+    pull_policy: never
+    container_name: poe2
+    restart: unless-stopped
+    init: true
+    ports:
+      - "127.0.0.1:5290:8321"
+    environment:
+      TZ: ${TZ}
+    volumes:
+      - ../../data/poe2/site-files:/planner/site-files   # saved builds, guides and shopping lists
+    # A search uses every core for as long as it is told to: it gets what the rest leaves.
+    cpu_shares: 128
+    mem_limit: 3g
+    networks:
+      - poe2
+
+networks:
+  poe2:
+    name: plint-poe2

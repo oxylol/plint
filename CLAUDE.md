@@ -62,6 +62,7 @@ Built here (source and README in `apps/<app>`):
 | accrete | 5240 | Accrete: an incremental game, a star from dust | stack `accrete` |
 | chimera | 5270 | Chimera: a voice from a simulated airway, as a page and a text-to-speech API | stack `chimera` |
 | tract | 5280 | Tract: Ultron's voice from a simulated throat (VocalTractLab in Rust), a page to type a line or a song and hear it as it is made | stack `tract` |
+| poe2 | 5290 | PoE2: a Path of Exile 2 build planner in the game's own look (inventory, gem panel, tree), with a simulator that searches for better builds and makes guides and shopping lists | stack `poe2` |
 | ai | 5220 | Plint Chat: Claude-style page that runs Claude Code on Silk models | native `plint-chat.service` |
 | (none) | 4141 | silk-router: localhost-only LLM proxy behind Plint Chat | stack `ai` |
 | (none) | (none) | Travvault collector (since 2026-12-19): what ATG shows before every trot race it sells, Sweden and abroad, saved byte for byte into a spool on the array (`/mnt/storage/plint/travmodellen/vault-spool`): odds, streck and pools once a minute over the last 15 minutes, the card and its changes, comment lines, careers, and each night the results; 30 requests a minute at most, stops 30 min after repeated refusals; one push when nothing is saved for 30 min near a race, one when it is back (README in `apps/travvault`). The vault (since 2026-12-19) keeps it in a format of its own in `data/travmodellen/vault/`, every document byte for byte against its sha256: the PC's 2012–2026 download is in it (12.4 GB in 212 MB, half of what xz needs; the copy on the array was removed, the PC keeps the originals), and `plint-travvault-pack.timer` packs each closed spool day at 02:50 (first run the night to 2026-12-20), keeping the plain day folder as `vault-spool/<day>.tar.zst` for 30 days. `apps/travvault/vault/deploy/travvault status` (what is in it, days, gaps, size), `verify`, `export DEST --day D` or `--id ID` (the original files), `csv <race or round id>` (streck, odds and pools per fetch) | native `plint-travvault.service` + `plint-travvault-watchdog.timer` + `plint-travvault-pack.timer`, user `plint` |
@@ -105,7 +106,7 @@ table (Plint Table) is gone for good: its code was never pushed anywhere.
 ├── install.sh        one-shot bootstrap (idempotent)
 ├── bin/plint         the CLI: status · up/down/restart · logs · sync · update · backup · doctor · claude · notify · game · tv · pc · ask
 ├── .env              secrets + detected values (DOMAIN, SERVER_IP, keys). Never commit. Never print.
-├── stacks/<stack>/   one compose.yaml each: core · ops · media · cnc · poly · stocks · ultron · accrete · ai · spider · chimera · tract
+├── stacks/<stack>/   one compose.yaml each: core · ops · media · cnc · poly · stocks · ultron · accrete · ai · spider · chimera · tract · poe2
 ├── apps/<app>/       what was built here, each with its README
 ├── caddy/Caddyfile   one site block per service; wildcard cert via Cloudflare DNS
 ├── theme/            Plint Terminal: plint.css/js (tokens, strip) · apps/<app>.css/js · home/ (the home page) · fonts/
@@ -200,6 +201,12 @@ What to know before touching one. The rest is in its README.
   live at once and must go together with the server it needs. Checks: `cargo test` in `apps/tract` (the
   engine against the C++ to the last bit) and `apps/tract/test/page.js` against a scratch server (its
   head says how).
+- **PoE2**: the code is a private repo of its own (`oxylol/poe2-build-sim`, clone in `data/poe2/app`, branch
+  `plint-look`, key `~/.ssh/poe2sim_deploy`); this repo is public, so none of it goes in here. `apps/poe2/build.sh
+  --pull && plint up poe2` updates it (a quarter of an hour; `plint sync` never rebuilds it). The look is Fable 5.2's
+  design (2026-12-28) on the game's own frames and pictures, which `scripts/fetch-pictures.py` in the clone fetches;
+  Filip's bar is "recognicible to the game", and flat boxes with thin lines are "a cheap copy". After a change the
+  numbers of the kept builds must stay the same (`/api/score`). Saved builds are in `data/poe2/site-files`.
 - **Plint Chat**: Chat and Code tabs; runs Claude Code on Plint, or on other computers through
   `plint-runner`, with models from silk-router (`SILK_API_KEY`; aliases auto-sonnet/haiku/opus;
   `apps/silk-router/silk-claude` runs Claude Code on it from a shell). Login code by ntfy; tool

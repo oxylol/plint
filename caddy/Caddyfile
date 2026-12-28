@@ -183,6 +183,13 @@
 		reverse_proxy localhost:5270
 	}
 
+	@poe2 host poe2.{$DOMAIN}
+	handle @poe2 {
+		# PoE2 (apps/poe2): a Path of Exile 2 build planner, its code in a private repo of
+		# its own. Own look; what is saved is on Plint (data/poe2/site-files).
+		reverse_proxy localhost:5290
+	}
+
 	@tract host tract.{$DOMAIN}
 	handle @tract {
 		# Tract (apps/tract): a voice for Ultron from a simulated throat. The page and its
