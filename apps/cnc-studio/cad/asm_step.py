@@ -81,7 +81,6 @@ class Blob:
             raise Unsupported('not a ShapeManager body')
         word = 8 if data[14:15] == b'8' else 4
         self.kind, self.base, self.f = [], [], []
-        history = False
         for i, rec in enumerate(_tokens(data, 15 + 4 * word, word)):
             if i == 0:  # three strings and three numbers of the header stand in front of the first record
                 rec = rec[next(j for j, x in enumerate(rec) if x[0] in (NAME, SUB)):]
@@ -89,15 +88,9 @@ class Blob:
             while k < len(rec) and rec[k][0] in (NAME, SUB):
                 k += 1
             names = [x[1] for x in rec[:k]]
-            # section markers are glued onto the front of a record
-            if names[:5] == ['Begin', 'of', 'ASM', 'History', 'Data']:
-                history, names = True, names[5:]
-            elif names[:5] == ['End', 'of', 'ASM', 'History', 'Section']:
-                history, names = False, names[5:]
-            if names[:4] == ['End', 'of', 'ASM', 'data']:
+            # the body as it is now comes first; the undo history and older saves behind it can be most of the file
+            if names[:5] == ['Begin', 'of', 'ASM', 'History', 'Data'] or names[:4] == ['End', 'of', 'ASM', 'data']:
                 break
-            if history:  # the rollback history has an index space of its own
-                continue
             self.kind.append(names[0] if names else '')
             self.base.append(names[-1] if names else '')
             self.f.append(rec[k:])

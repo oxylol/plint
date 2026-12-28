@@ -20,12 +20,12 @@ services:
       TZ: ${TZ}
       ANTHROPIC_API_KEY: ${CNC_ANTHROPIC_API_KEY:-}
       DATA_DIR: /data
-      CAD_MEMORY_MB: 1000
+      CAD_MEMORY_MB: 2000
     volumes:
       - ../../data/cnc-studio:/data
     read_only: true
     tmpfs: [/tmp]
-    mem_limit: 1280m # cad/read.py takes up to 1000 for a large Fusion design, for the seconds it runs
+    mem_limit: 2600m # cad/read.py takes up to 2000 for a very large Fusion design, for the seconds it runs
     networks:
       - cnc
 

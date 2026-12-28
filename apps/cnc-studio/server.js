@@ -10,6 +10,7 @@ import { spawn } from 'node:child_process';
 import { timingSafeEqual, createHash } from 'node:crypto';
 import { createReadStream, createWriteStream, readFileSync } from 'node:fs';
 import { mkdir, readFile, readdir, rename, rm, stat, unlink, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { dirname, extname, join, normalize, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import Anthropic from '@anthropic-ai/sdk';
@@ -545,41 +546,43 @@ initAgent({ DATA_DIR, describeError, sendJson, readJson, toolsFor, systemPromptF
 // Fusion and DXF files: cad/read.py turns the body of POST /api/cad?name=… into JSON (a design's bodies as STEP and the
 // rest of it as text). One at a time, in a process of its own: a file can be large, and it is only data to read.
 // --------------------------------------------------------------------------
-const CAD_LIMIT = 120 * 1024 * 1024;
+const CAD_LIMIT = 280 * 1024 * 1024; // Caddy lets 300 MB through
+const cadDir = DATA_DIR ? dataPath('tmp') : join(tmpdir(), 'cnc-studio-cad'); // on disk: /tmp is memory in the container
 let cadQueue = Promise.resolve();
-function readCadFile(name, data) {
+function readCadFile(name, file) {
   return new Promise((resolve) => {
-    const child = spawn(PYTHON, ['-I', join(ROOT, 'cad', 'read.py'), name], { env: { PATH: process.env.PATH, HOME: '/tmp', LANG: 'C.UTF-8', PYTHONDONTWRITEBYTECODE: '1', OPENBLAS_NUM_THREADS: '1', CAD_MEMORY_MB: process.env.CAD_MEMORY_MB || '1400' } });
+    const child = spawn(PYTHON, ['-I', join(ROOT, 'cad', 'read.py'), file, name], { stdio: ['ignore', 'pipe', 'pipe'], env: { PATH: process.env.PATH, HOME: '/tmp', LANG: 'C.UTF-8', PYTHONDONTWRITEBYTECODE: '1', OPENBLAS_NUM_THREADS: '1', CAD_MEMORY_MB: process.env.CAD_MEMORY_MB || '1400' } });
     const out = [];
     let err = '', late = false;
-    const timer = setTimeout(() => { late = true; child.kill('SIGKILL'); }, 180_000);
+    const timer = setTimeout(() => { late = true; child.kill('SIGKILL'); }, 600_000);
     child.stdout.on('data', (c) => out.push(c));
     child.stderr.on('data', (c) => { err = (err + c).slice(-2000); });
-    child.stdin.on('error', () => {}); // it stopped before reading everything
     child.on('error', (e) => { clearTimeout(timer); resolve({ error: e.code === 'ENOENT' ? 'this server cannot read Fusion and DXF files (Python is missing)' : e.message }); });
     child.on('close', (code) => {
       clearTimeout(timer);
       if (err) console.error(`[cad] ${name}: ${err.trim().split('\n').pop()}`);
-      if (late) return resolve({ error: 'reading it took more than three minutes' });
+      if (late) return resolve({ error: 'reading it took more than ten minutes' });
       try { resolve(JSON.parse(Buffer.concat(out).toString('utf8'))); } catch { resolve({ error: code ? 'the file is too large or damaged' : 'the reader gave no answer' }); }
     });
-    child.stdin.end(data);
   });
 }
 async function handleCad(req, res, url) {
   const name = String(url.searchParams.get('name') || '').replace(/[\u0000-\u001f/\\]/g, '_').slice(-200);
   if (!/\.(f3d|f3z|dxf)$/i.test(name)) return sendJson(res, 400, { error: 'not a Fusion or DXF file' });
-  const chunks = [];
-  let size = 0;
-  for await (const c of req) {
-    size += c.length;
-    if (size > CAD_LIMIT) return sendJson(res, 413, { error: 'larger than 120 MB' });
-    chunks.push(c);
+  if (Number(req.headers['content-length']) > CAD_LIMIT) return sendJson(res, 413, { error: 'larger than 280 MB' });
+  await mkdir(cadDir, { recursive: true });
+  const file = join(cadDir, `${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`);
+  try {
+    await saveBody(req, file, CAD_LIMIT);
+    const turn = cadQueue.then(() => readCadFile(name, file));
+    cadQueue = turn.catch(() => {});
+    const r = await turn;
+    return sendJson(res, r.error ? 422 : 200, r);
+  } catch (e) {
+    return sendJson(res, 413, { error: /too large/i.test(e.message) ? 'larger than 280 MB' : e.message });
+  } finally {
+    await rm(file, { force: true });
   }
-  const turn = cadQueue.then(() => readCadFile(name, Buffer.concat(chunks)));
-  cadQueue = turn.catch(() => {});
-  const r = await turn;
-  return sendJson(res, r.error ? 422 : 200, r);
 }
 
 async function handleStore(req, res, url) {
@@ -751,7 +754,8 @@ async function findRegisters() {
   return found;
 }
 
-const server = http.createServer(async (req, res) => {
+// a 280 MB file over a slow line takes longer than Node's five minutes
+const server = http.createServer({ requestTimeout: 30 * 60_000 }, async (req, res) => {
   const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
   if (!authorized(req)) {
     res.writeHead(401, { 'WWW-Authenticate': 'Basic realm="CNC Studio", charset="UTF-8"', 'Content-Type': 'text/plain' });
@@ -808,6 +812,7 @@ const server = http.createServer(async (req, res) => {
 // agent/setup.mjs imports this file for toolsFor/systemPromptFor/MODELS with CNC_SETUP=1: no server then
 if (process.env.CNC_SETUP !== '1') {
   if (DATA_DIR) await initStore();
+  await rm(cadDir, { recursive: true, force: true }).catch(() => {}); // what a stop in the middle left
   server.listen(PORT, HOST, () => {
     console.log(`CNC Studio running at http://${HOST === '0.0.0.0' ? 'localhost' : HOST}:${PORT}${MOCK ? '  (mock Claude)' : ''}${APP_PASSWORD ? `  (password protected, user "${APP_USER}")` : ''}`);
     if (!APP_PASSWORD && !['127.0.0.1', 'localhost', '::1'].includes(HOST)) {

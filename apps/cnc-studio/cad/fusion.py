@@ -11,6 +11,9 @@ from collections import Counter
 
 import buildf3d
 
+# a design may be 280 MB, and one body in it larger than that once unpacked
+LIMITS = buildf3d.Limits(max_input_bytes=300 << 20, max_member_bytes=700 << 20, max_total_uncompressed_bytes=8 << 30)
+
 from asm_step import Blob, Move, Step, Unsupported, Writer
 from ezf3d.model.parameters import Parameter
 from ezf3d.model.sketch import read_sketches
@@ -66,11 +69,13 @@ def shape(archive, assembly):
             else:
                 sheets.append(name)
                 raise Unsupported('')
-        except (Unsupported, buildf3d.FusionError, IndexError, StopIteration, struct.error, TypeError, ValueError) as e:
+        except (Unsupported, buildf3d.FusionError, MemoryError, IndexError, StopIteration, struct.error, TypeError, ValueError) as e:
             del st.lines[mark[0]:], st.solids[mark[1]:]
             st.lo, st.hi = mark[2], mark[3]
+            if isinstance(e, MemoryError):
+                blobs.clear()
             if str(e) or not isinstance(e, Unsupported):
-                problems.append(f'{name}: {e if isinstance(e, Unsupported) else "too large to read here" if isinstance(e, buildf3d.ResourceLimitError) else "its data could not be read"}')
+                problems.append(f'{name}: {e if isinstance(e, Unsupported) else "too large to read here" if isinstance(e, (buildf3d.ResourceLimitError, MemoryError)) else "its data could not be read"}')
     if sheets:
         notes.append(f'{len(sheets)} surface {"body" if len(sheets) == 1 else "bodies"} without volume left out: {", ".join(sheets[:5])}{" …" if len(sheets) > 5 else ""}.')
     return (st if bodies else None), bodies, problems, notes
@@ -358,8 +363,8 @@ def tree(assembly, bodies):
     return rows
 
 
-def read(data, name):
-    archive = buildf3d.read(data, strict=False)
+def read(path, name):
+    archive = buildf3d.readfile(path, limits=LIMITS, strict=False)
     assembly = archive.read_assembly(strict=False)
     st, bodies, problems, notes = shape(archive, assembly)
     docs = [(archive, '')] if archive.kind == 'f3d' else []

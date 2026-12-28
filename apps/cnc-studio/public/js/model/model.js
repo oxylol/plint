@@ -33,7 +33,7 @@ async function readFusion(name, bytes) {
   const fail = (why) => Object.assign(new Error(why), { design });
   if (problems.length) throw fail(`${problems.slice(0, 3).join('; ')}${problems.length > 3 ? ` and ${problems.length - 3} more` : ''}. Hide what is not the part in Fusion, or export the part as STEP`);
   if (!step) throw fail('there is no solid body in the design');
-  const result = await occtRead('step', new TextEncoder().encode(step), { check: true, limit: 5 * 60_000 }).catch((e) => { throw fail(`${e.message}. Hide everything but the part in Fusion`); });
+  const result = await occtRead('step', new TextEncoder().encode(step), { check: true, limit: 10 * 60_000 }).catch((e) => { throw fail(`${e.message}. Hide everything but the part in Fusion`); });
   if (!result?.success) throw fail('its bodies could not be built');
   const bad = brokenBodies(result, bodies);
   if (bad) throw fail(`${bad}. Export the part as STEP from Fusion instead`);

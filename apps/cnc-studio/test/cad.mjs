@@ -1,7 +1,9 @@
 // Fusion and DXF files: what Claude gets of them (model/cad.js), the guard on a Fusion shape, and cad/read.py itself.
 // node test/cad.mjs   (the reader part needs Python with cad/requirements.txt: it is skipped without, and runs in the
 // app's own image: docker run --rm -v "$PWD":/app -w /app plint/cnc-studio:local node test/cad.mjs)
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { designBrief, designInline, readDesign, isFusionFile, isDxfFile } from '../public/js/model/cad.js';
 import { brokenBodies, isModelFile } from '../public/js/model/model.js';
@@ -38,9 +40,11 @@ const dxf = { kind: 'dxf', name: 'plate.dxf', summary: '80 × 60 mm.', sections:
 const PY = process.env.PYTHON || 'python3';
 if (spawnSync(PY, ['-I', '-c', 'import buildf3d, ezdxf']).status !== 0) console.log('skip the reader: no Python with cad/requirements.txt here');
 else {
-  const read = (name, input) => JSON.parse(spawnSync(PY, ['-I', new URL('../cad/read.py', import.meta.url).pathname, name], { input, maxBuffer: 1e9 }).stdout);
+  const path = (f) => new URL(`cad/${f}`, import.meta.url).pathname;
+  const read = (name, file) => JSON.parse(spawnSync(PY, ['-I', new URL('../cad/read.py', import.meta.url).pathname, file, name], { maxBuffer: 1e9 }).stdout);
+  const junk = (text) => { const f = join(mkdtempSync(join(tmpdir(), 'cad-')), 'f'); writeFileSync(f, text); return f; };
   for (const f of ['plate.dxf', 'plate_in.dxf']) { // the same plate, drawn in mm and in inches
-    const d = read(f, readFileSync(new URL(`cad/${f}`, import.meta.url)));
+    const d = read(f, path(f));
     const all = d.design.sections.flatMap((s) => s.items.map((i) => i.text || i.line)).join('\n');
     ok(/closed, 8 step\(s\), X0\.\.80 Y0\.\.60/.test(all), `${f}: loose lines and arcs join into one outline of 80 × 60`);
     ok(all.includes('line to (75, 0)\n  arc CCW R5 centre (75, 5) to (80, 5)\n  line to (80, 55)'), `${f}: in travelling order, arcs with direction`);
@@ -48,7 +52,7 @@ else {
     ok(all.includes('linear 80 ±0.1') && all.includes('4x Ø6.6 H7') && all.includes('Plåt 5 mm, S355'), `${f}: tolerance, fit and text`);
     ok(/HIDDEN/.test(d.design.summary) && d.svg?.includes('<svg'), `${f}: a layer that is off is left out and named; a picture comes along`);
   }
-  ok(/DWG/.test(read('a.dxf', 'AC1032xxxx').error) && read('a.f3d', 'nonsense').error && read('a.dxf', 'nonsense').error, 'a DWG or a broken file gives an error, not a crash');
+  ok(/DWG/.test(read('a.dxf', junk('AC1032xxxx')).error) && read('a.f3d', junk('nonsense')).error && read('a.dxf', junk('nonsense')).error, 'a DWG or a broken file gives an error, not a crash');
 }
 console.log(fails ? `${fails} failed` : 'all ok');
 process.exit(fails ? 1 : 0);

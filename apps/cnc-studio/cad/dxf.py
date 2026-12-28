@@ -5,7 +5,6 @@ arcs with their direction; blocks are opened up; everything is in millimetres.
 """
 import math
 import os
-import tempfile
 from collections import Counter
 
 os.environ.setdefault('XDG_CACHE_HOME', '/tmp/.cache')
@@ -26,14 +25,11 @@ def num(v, d=3):
 def xy(p): return f'({num(p[0])}, {num(p[1])})'
 
 
-def load(data):
-    with tempfile.NamedTemporaryFile(suffix='.dxf') as f:
-        f.write(data)
-        f.flush()
-        try:
-            return ezdxf.readfile(f.name), False
-        except (ezdxf.DXFError, UnicodeDecodeError, ValueError, KeyError):
-            return recover.readfile(f.name)[0], True
+def load(path):
+    try:
+        return ezdxf.readfile(path), False
+    except (ezdxf.DXFError, UnicodeDecodeError, ValueError, KeyError):
+        return recover.readfile(path)[0], True
 
 
 def scale_of(doc):
@@ -256,10 +252,12 @@ def picture(doc, layout):
     return out.get_string(page.Page(0, 0, page.Units.mm, page.Margins.all(4), max_width=400, max_height=400), settings=page.Settings(fit_page=True, max_stroke_width=0.002, fixed_stroke_width=0.8))
 
 
-def read(data, name):
-    if data[:6] in (b'AC1015', b'AC1018', b'AC1021', b'AC1024', b'AC1027', b'AC1032'):
+def read(path, name):
+    with open(path, 'rb') as f:
+        start = f.read(6)
+    if start in (b'AC1015', b'AC1018', b'AC1021', b'AC1024', b'AC1027', b'AC1032'):
         return {'error': 'this is a DWG, not a DXF: save it as DXF'}
-    doc, mended = load(data)
+    doc, mended = load(path)
     k, unit, warn = scale_of(doc)
     space = doc.modelspace()
     where = ''

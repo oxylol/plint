@@ -2,16 +2,17 @@
 // the shape — parameters, timeline, sketches, CAM, contours, dimensions — is kept as text that Claude gets in short
 // with the message and looks up with read_cad_file.
 //   design = { kind: 'fusion'|'dxf', name, summary, sections: [{ id, title, items: [{ name, line, text? }] }] }
-export const CAD_LIMIT = 120 * 1024 * 1024;
+export const CAD_LIMIT = 280 * 1024 * 1024;
 export const isFusionFile = (name) => /\.(f3d|f3z)$/i.test(name);
 export const isDxfFile = (name) => /\.dxf$/i.test(name);
 
-export async function readCad(name, bytes) {
-  if (bytes.length > CAD_LIMIT) throw new Error('larger than 120 MB');
-  const r = await fetch(`/api/cad?name=${encodeURIComponent(name)}`, { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: bytes });
-  const data = await r.json().catch(() => ({ error: `Server error ${r.status}` }));
-  if (!r.ok || data.error) throw new Error(data.error || `Server error ${r.status}`);
-  return data;
+// data: the File itself, so that a large one is sent from disk
+export async function readCad(name, data) {
+  if ((data.size ?? data.length) > CAD_LIMIT) throw new Error('larger than 280 MB');
+  const r = await fetch(`/api/cad?name=${encodeURIComponent(name)}`, { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: data });
+  const out = await r.json().catch(() => ({ error: `Server error ${r.status}` }));
+  if (!r.ok || out.error) throw new Error(out.error || `Server error ${r.status}`);
+  return out;
 }
 
 // the drawing as a PNG for Claude, black on white

@@ -5,7 +5,7 @@ import { simulateJob, opNames, toolEnvelopes } from './sim/job.js';
 import { parseSetup, describeSetup } from './gcode/setup.js';
 import { partSummary, viewDetail, section, probe } from './sim/inspect.js';
 import { readModel, isModelFile, defaultPlacement, buildTarget, targetSummary, compareTarget, describePlacement } from './model/model.js';
-import { isDxfFile, readCad, svgToPng, designBrief, designInline, readDesign } from './model/cad.js';
+import { isDxfFile, isFusionFile, readCad, svgToPng, designBrief, designInline, readDesign } from './model/cad.js';
 import { invertX as invX, applyX as appX } from './sim/voxelsim.js';
 import { Viewer } from './view/viewer.js';
 import { Editor } from './editor.js';
@@ -1276,10 +1276,10 @@ applyIteration2();
 // ------------------------------------------------------------------ target model (3D part)
 async function loadModelFile(file) {
   const busy = $('#simBusy');
-  busy.textContent = `Reading ${file.name}…`;
+  busy.textContent = `Reading ${file.name}…${file.size > 50e6 ? ` ${Math.round(file.size / 1048576)} MB: this can take some minutes` : ''}`;
   busy.hidden = false;
   try {
-    const model = await readModel(file.name, new Uint8Array(await file.arrayBuffer()));
+    const model = await readModel(file.name, isFusionFile(file.name) ? file : new Uint8Array(await file.arrayBuffer()));
     const pl = defaultPlacement(model, state.ops[0].machine);
     setModel(model, pl);
     idb.set('model', { name: model.name, format: model.format, tris: model.tris, triCount: model.triCount, bounds: model.bounds, warnings: model.warnings, ...(model.design ? { design: model.design } : {}), placement: pl });
@@ -1468,7 +1468,7 @@ async function addAttachments(files) {
         state.attachments.push({ kind: 'pdf', name, data: await fileToBase64(f) });
       } else if (isDxfFile(name)) {
         toast(`Reading ${name}…`);
-        const { svg, notes, design } = await readCad(name, new Uint8Array(await f.arrayBuffer()));
+        const { svg, notes, design } = await readCad(name, f);
         const image = svg ? await svgToPng(svg).catch(() => null) : null;
         state.attachments.push({ kind: 'cad', name, design, ...(image ? { mediaType: 'image/png', data: image } : {}) });
         toast(notes[0] ? `${name}: ${notes[0]}` : `${name}: ${design.summary.split('. ')[0]}`, 5000);

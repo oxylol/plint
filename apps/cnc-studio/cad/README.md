@@ -1,6 +1,6 @@
 # Fusion and DXF files
 
-`POST /api/cad?name=…` runs `read.py` on the file (one at a time, a process of its own, 3 minutes and `CAD_MEMORY_MB` at most, 120 MB per file) and gets JSON back.
+`POST /api/cad?name=…` runs `read.py` on the file (one at a time, a process of its own, 10 minutes and `CAD_MEMORY_MB` at most, 280 MB per file; it waits in `DATA_DIR/tmp` meanwhile) and gets JSON back.
 
 **Fusion (`.f3d`, `.f3z`)** becomes the target part, the way a STEP does:
 
@@ -19,10 +19,10 @@
 - Library materials are numbers in the file; only Fusion's default steel is named.
 - Toolpaths themselves are not read, only the settings behind them.
 - A file saved without its history (or by a version not seen yet) may give a shape and few parameters. It then says what it could not read.
-- Large machine assemblies can take minutes; after five the browser gives up. Hide everything but the part.
+- Large machine assemblies can take minutes; after ten the browser gives up. Hide everything but the part.
 
 ## How it was checked (2026-12-28)
 
 30 public designs that come with Fusion's own STEP export: 25 from GitHub (openbikesensor/OpenBikeSensor3dPrintableCase, digunderground/secura, rmeertens/PlotterTwist, Salicylic-acid3/GL516_Case, sparkfun/SIK_Case_Inserts) and the 5 fixtures of J-W-Smith/f3d2step. Every body in Fusion's STEP has its twin here with the same volume, size and place, assemblies of 222 and 358 bodies and modelled threads included. The one difference above rounding is a shelled loft (+0.5 % volume, 0.01 mm on a 1 mm wall, the mesh tolerance). Of 21 more designs without a STEP, 20 come out whole and one, a ring that touches itself in a point, is refused.
 
-The files are not kept here. To check a change: read each one with `python3 -I cad/read.py NAME < FILE`, take `step` from the JSON, read both STEP files with occt-import-js and compare volume and bounds per body.
+The files are not kept here. To check a change: read each one with `python3 -I cad/read.py FILE NAME`, take `step` from the JSON, read both STEP files with occt-import-js and compare volume and bounds per body.
