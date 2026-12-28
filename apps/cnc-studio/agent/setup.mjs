@@ -23,7 +23,7 @@ const { toolsFor, systemPromptFor, MODELS } = await import('../server.js');
 
 const USAGE = 'usage: node agent/setup.mjs [--suffix " (test)"] [--force]';
 const BOOK_DIR = join(dirname(fileURLToPath(import.meta.url)), 'book');
-const MODEL = 'claude-opus-5-5'; // the agent's default; sessions override model and effort from Settings
+const MODEL = 'claude-opus-5-6'; // the agent's default; sessions override model and effort from Settings
 const FEATURES = { iteration2: true, memory: true, console: true };
 const TOOLSET_TOOLS = ['read', 'glob', 'grep']; // read-only file tools for the mounted book; bash, write, edit, web off
 const BUILT_IN = ['bash', 'edit', 'read', 'write', 'glob', 'grep', 'web_fetch', 'web_search'];

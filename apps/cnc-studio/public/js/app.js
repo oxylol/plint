@@ -58,7 +58,7 @@ const serverStore = await openServerStore();
 serverStore?.wrap(store, idb);
 
 const SETTINGS_DEFAULTS = {
-  model: 'claude-opus-5-5', effort: 'high', apiKey: '',
+  model: 'claude-opus-5-6', effort: 'high', apiKey: '',
   rapidMill: DEFAULT_SETTINGS.rapidMill, rapidLathe: DEFAULT_SETTINGS.rapidLathe, toolChangeTime: DEFAULT_SETTINGS.toolChangeTime,
   maxRpm: DEFAULT_SETTINGS.maxRpm, resolution: 420, latheRadiusMode: false, blockDelete: false, autoSim: true,
   hideClaude: false,

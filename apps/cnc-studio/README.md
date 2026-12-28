@@ -214,6 +214,6 @@ node test/mock-server.mjs     # run the app with a scripted Claude (no API key) 
 | `public/js/claude.js` | Browser-side agent loop (streaming, tool execution, chat rendering) |
 | `public/js/app.js` | UI glue |
 
-The Claude integration uses Claude Opus 5.5 by default, with adaptive thinking (summaries shown in the chat), a
+The Claude integration uses Claude Opus 5.6 by default, with adaptive thinking (summaries shown in the chat), a
 selectable effort level, the server-side refusal fallback (`fallbacks: "default"`), prompt caching of the system
 prompt and conversation, and tool input that streams eagerly so the program appears in the editor as it is written.

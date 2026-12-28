@@ -169,7 +169,7 @@ try {
   ok(c1[1]?.body?.name === 'CNC Studio shop book (test)' && /^Read-only shop book of CNC machining facts and tricks for this shop: INDEX\.md lists the topic files$/.test(c1[1].body.description), 'book store name and description');
   ok(c1[2]?.body?.name === 'CNC Studio lessons inbox (test)' && c1[2].body.description === 'Lessons Claude proposed, waiting for Filip', 'inbox store name and description');
   const a = c1[3]?.body ?? {};
-  ok(a.name === 'CNC Studio (test)' && a.model?.id === 'claude-opus-5-5' && a.model.effort === 'high', 'agent "CNC Studio (test)", claude-opus-5-5 at high effort');
+  ok(a.name === 'CNC Studio (test)' && a.model?.id === 'claude-opus-5-6' && a.model.effort === 'high', 'agent "CNC Studio (test)", claude-opus-5-6 at high effort');
   ok(a.system === WANT_SYSTEM && a.system.includes('mounted read-only under /mnt/memory/') && !a.system.includes('under "## The book"'), `agent system prompt = systemPromptFor(iteration2, memory, console) (${WANT_SYSTEM.length} chars, console paragraph)`);
   const custom = (a.tools ?? []).filter((t) => t.type === 'custom');
   ok(custom.map((t) => t.name).join(',') === WANT_TOOLS.join(',') && WANT_TOOLS.includes('propose_lesson') && WANT_TOOLS.includes('view_simulation'), `custom tools: ${custom.map((t) => t.name).join(', ')}`);
