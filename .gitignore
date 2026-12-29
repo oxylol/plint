@@ -13,5 +13,8 @@ __pycache__/
 theme/sketch/
 .claude/worktrees/
 
+# Chimera's build output is a link to the array (its own .gitignore only knows a folder)
+apps/chimera/target
+
 # local test installs of app dependencies
 apps/*/node_modules/

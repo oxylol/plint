@@ -21,6 +21,8 @@ services:
       CASTING_DISABLED: 1
     volumes:
       - ../../data/stremio:/root/.stremio-server
+      # the films it keeps while they play: big, and never missed, so on the array
+      - /mnt/storage/plint/stremio/cache:/root/.stremio-server/stremio-cache
     # Uncomment for hardware transcoding on Intel/AMD iGPUs:
     # devices:
     #   - /dev/dri:/dev/dri

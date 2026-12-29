@@ -9,15 +9,21 @@
 set -euo pipefail
 app="$(cd "$(dirname "$0")/../.." && pwd)/data/poe2/app"
 [[ "${1:-}" != "--pull" ]] || git -C "$app" pull --ff-only
-docker buildx inspect poe2 >/dev/null 2>&1 || docker buildx create --name poe2 --driver docker-container \
-  --driver-opt memory=3g,memory-swap=6g,cpuset-cpus=0-2 >/dev/null
+# its cache (7 GB) is on the array, not on the system disk: the builder takes the volume that has its name
+if ! docker buildx inspect poe2-array >/dev/null 2>&1; then
+  sudo install -d -m 700 /mnt/storage/plint/poe2/buildkit
+  docker volume create --driver local --opt type=none --opt o=bind --opt device=/mnt/storage/plint/poe2/buildkit \
+    buildx_buildkit_poe2-array0_state >/dev/null
+  docker buildx create --name poe2-array --driver docker-container \
+    --driver-opt memory=3g,memory-swap=6g,cpuset-cpus=0-2 >/dev/null
+fi
 older="$(docker images -q plint/poe2:previous)"
 if docker image inspect plint/poe2:local >/dev/null 2>&1; then docker tag plint/poe2:local plint/poe2:previous; fi
-docker buildx build --builder poe2 --load --build-arg UID="$(id -u)" -t plint/poe2:local "$app"
+docker buildx build --builder poe2-array --load --build-arg UID="$(id -u)" -t plint/poe2:local "$app"
 # one version back is enough
 if [[ -n "$older" && "$older" != "$(docker images -q plint/poe2:previous)" ]]; then docker rmi "$older" >/dev/null 2>&1 || true; fi
-# what no build used for three days goes, or its volume fills the system disk
-docker buildx prune --builder poe2 -f --filter until=72h >/dev/null || true
+# what no build used for three days goes
+docker buildx prune --builder poe2-array -f --filter until=72h >/dev/null || true
 # the builder's own container is only needed while it builds; what it compiled stays in its volume
-docker buildx stop poe2
+docker buildx stop poe2-array
 echo "built: plint/poe2:local from $(git -C "$app" log -1 --format='%h %s')"

@@ -118,7 +118,10 @@ table (Plint Table) is gone for good: its code was never pushed anywhere.
 ```
 
 The root disk is 109 GB. Anything big goes on the array: `/mnt/storage/plint/<app>` (1.4 TB,
-where Kopia's backups also live).
+where Kopia's backups also live). The array is RAID 0 over two old disks: one of them failing takes all
+of it, backups too. So what cannot be made or fetched again stays on the root disk (Polybot's `research*`
+does, on purpose), and the array gets caches and build output: since 2026-12-30 Chimera's `target/` (a link),
+Stremio's film cache and the PoE2 builder's cache.
 
 ## The apps
 
