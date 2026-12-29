@@ -395,7 +395,16 @@ try {
   ok(names2.includes('read_book') && names2.includes('propose_lesson') && rb.input_schema.required.includes('paths') && rb.input_schema.properties.paths.maxItems === 6 && it2.tools.find((t) => t.name === 'write_program')?.eager_input_streaming === true,
     'with Iteration 2 the built-in chat has read_book (1-6 paths) and propose_lesson, and keeps live typing');
   process.env.CNC_SETUP = '1';
-  const { toolsFor } = await import('../server.js');
+  const { toolsFor, systemPromptFor } = await import('../server.js');
+  // ---------------- Settings → Shop book off ----------------
+  const noBook = await chat({ iteration2: true, shopBook: false });
+  ok(noBook?.system?.[0]?.text === systemPromptFor({ iteration2: true }) && !/shop book|read_book|propose_lesson/i.test(noBook.system[0].text) && !noBook.tools.some((t) => ['read_book', 'propose_lesson'].includes(t.name)) && noBook.tools.some((t) => t.name === 'edit_program'),
+    'Shop book off: the built-in chat has Iteration 2 without the book, read_book and propose_lesson');
+  await agent({ model: 'claude-opus-5-5', effort: 'high', shopBook: false, content: [{ type: 'text', text: 'Hello' }] });
+  const bare = log.filter((e) => e.k === 'create').at(-1).body;
+  ok(!bare.resources && bare.agent.id === 'agent_test' && bare.agent.system === systemPromptFor({ iteration2: true, console: true }) && !/shop book|propose_lesson/i.test(bare.agent.system) && bare.agent.tools.every((t) => t.type === 'custom' && t.name !== 'propose_lesson') && bare.agent.tools.some((t) => t.name === 'write_program'),
+    'Shop book off: a Console session starts without the mount, the file tools, propose_lesson and the book\'s prompt');
+  ok(create.agent.system === undefined && create.agent.tools === undefined, 'with the book on, the agent\'s own prompt and tools stand');
   const consoleTools = toolsFor({ iteration2: true, memory: true, console: true });
   ok(consoleTools.length === 7 && !consoleTools.some((t) => t.name === 'read_book') && consoleTools.some((t) => t.name === 'propose_lesson') && !consoleTools.some((t) => t.eager_input_streaming), 'the Console agent\'s tools have propose_lesson but no read_book (it reads its mount) and no eager streaming');
   const fullLists = log.filter((e) => e.k === 'mem-list' && e.store === 'memstore_book' && e.query.view === 'full');

@@ -354,8 +354,8 @@ async function handleChat(req, res) {
   if (MOCK) { await mockStream(body, send); res.end(); return; }
 
   // Iteration 2 with the shop book set up (agent/setup.mjs): its INDEX.md goes into the system prompt, the files are
-  // opened with read_book, lessons go to the inbox
-  if (features.iteration2 && await memoryReady()) {
+  // opened with read_book, lessons go to the inbox. Settings → Shop book off: Claude gets none of it
+  if (features.iteration2 && body.features.shopBook !== false && await memoryReady()) {
     features.memory = true;
     features.memoryText = await memoryText();
   }

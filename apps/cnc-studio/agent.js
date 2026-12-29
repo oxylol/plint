@@ -309,7 +309,7 @@ function bookCacheFrom(storeId, files, gen) { if (gen === bookGen) book = { stor
 
 // --------------------------------------------------------------------------
 // /api/agent: one turn on a Console session
-// body {sessionId?, model, effort, content}: content is the browser's last user turn (text, image, document,
+// body {sessionId?, model, effort, content, shopBook?}: content is the browser's last user turn (text, image, document,
 // tool_result blocks). Tool results answer the session's pending custom tool uses; the rest goes in as one
 // user.message, sent only after the results' echo (a message while the session waits on results is a 400).
 // --------------------------------------------------------------------------
@@ -349,7 +349,7 @@ export async function handleAgent(req, res) {
     turn.notify();
   });
   try {
-    await agentTurn(a, { sessionId: body.sessionId, model, effort, content }, send, turn);
+    await agentTurn(a, { sessionId: body.sessionId, model, effort, content, shopBook: body.shopBook !== false }, send, turn);
   } catch (e) {
     const err = describeError(e);
     if (!turn.closed) {
@@ -361,16 +361,26 @@ export async function handleAgent(req, res) {
   res.end();
 }
 
-async function agentTurn(a, { sessionId, model, effort, content }, send, turn) {
+// Settings → Shop book off: the session gets no mount, and the agent's prompt and tools without the book (the file tools
+// are only there to read it). The agent itself stays as it is in Console.
+function withoutBook() {
+  const features = { iteration2: true, console: true };
+  return {
+    system: ctx.systemPromptFor(features),
+    tools: ctx.toolsFor(features).map(({ name, description, input_schema }) => ({ type: 'custom', name, description, input_schema })),
+  };
+}
+
+async function agentTurn(a, { sessionId, model, effort, content, shopBook }, send, turn) {
   const S = api().beta.sessions;
   let sid = typeof sessionId === 'string' && API_ID.test(sessionId) ? sessionId : null;
   let resolved;
   let pending = [];
   if (!sid) {
     const params = {
-      agent: { type: 'agent_with_overrides', id: a.agentId, model: { id: model, effort } },
+      agent: { type: 'agent_with_overrides', id: a.agentId, model: { id: model, effort }, ...(shopBook ? {} : withoutBook()) },
       environment_id: a.environmentId,
-      resources: [{ type: 'memory_store', memory_store_id: a.bookStoreId, access: 'read_only', instructions: 'The shop book. Read INDEX.md at the start of a chat and the topic files before programming.' }],
+      ...(shopBook ? { resources: [{ type: 'memory_store', memory_store_id: a.bookStoreId, access: 'read_only', instructions: 'The shop book. Read INDEX.md at the start of a chat and the topic files before programming.' }] } : {}),
       title: `CNC Studio ${stamp()}`,
       metadata: { app: 'cnc-studio' },
     };

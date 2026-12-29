@@ -100,7 +100,8 @@ see [DEPLOY.md](DEPLOY.md).
     live, and Claude's thinking text is not shown; a session keeps the model and effort it started with, so
     changing either in Settings starts a new chat. With the switch off, the built-in chat gets the book's
     `INDEX.md` in its prompt and a `read_book` tool. Both chats can `propose_lesson` to the store "CNC Studio lessons
-    inbox", never straight into the book; the **Memory** tab approves, edits or rejects each lesson, browses,
+    inbox", never straight into the book. Settings → *Shop book* off: neither chat gets the book, its tools or its
+    part of the prompt, and the Memory tab is hidden; the stores stay as they are. The **Memory** tab approves, edits or rejects each lesson, browses,
     searches and edits the book, and adds your own trick (*+ Your trick*). `agent/book/` (211 entries in 37 files,
     plus `INDEX.md`) is only the seed: setup adds the files the store lacks and never overwrites, so the live book
     is the store "CNC Studio shop book", edited in the tab or in Console. Its `wood/` folder (ten files: the

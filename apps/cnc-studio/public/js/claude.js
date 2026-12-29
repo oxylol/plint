@@ -189,7 +189,7 @@ export class ClaudeAgent {
       method: 'POST',
       headers,
       body: JSON.stringify(consoleAgent
-        ? { sessionId: this.sessionId, model: s.model, effort: s.effort, content: this.history[this.history.length - 1].content }
+        ? { sessionId: this.sessionId, model: s.model, effort: s.effort, shopBook: s.features?.shopBook !== false, content: this.history[this.history.length - 1].content }
         : { model: s.model, effort: s.effort, features: s.features || {}, messages: this.history }),
       signal: this.abort.signal,
     });

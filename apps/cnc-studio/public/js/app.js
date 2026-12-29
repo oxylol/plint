@@ -65,6 +65,7 @@ const SETTINGS_DEFAULTS = {
   hideClaude: false,
   iteration2: false, // Settings → Iteration 2: edits in place, the brief, craft checks, the probe, measuring
   consoleAgent: false, // Settings → Console agent (Iteration 2 only): the chat runs as the "CNC Studio" agent in Claude Console
+  shopBook: true, // Settings → Shop book (Iteration 2 only): off = Claude works without the book, in both chats
 };
 
 const uid = () => Math.random().toString(36).slice(2, 10);
@@ -103,7 +104,8 @@ const state = {
 
 // ------------------------------------------------------------------ helpers
 const it2 = () => !!state.settings.iteration2;
-function applyIteration2() { document.body.classList.toggle('it2', it2()); }
+const bookOn = () => state.settings.shopBook !== false;
+function applyIteration2() { document.body.classList.toggle('it2', it2()); document.body.classList.toggle('no-book', !bookOn()); }
 // the chat runs on the Console agent: Iteration 2 on, the switch on and the agent set up on the server (serverStatus
 // is declared further down: call this only once the page is running, never while the module loads)
 const consoleOn = () => it2() && !!state.settings.consoleAgent && !!serverStatus?.agent?.ready;
@@ -1885,7 +1887,7 @@ function resolveOp(name, machine) {
 }
 
 const agent = new ClaudeAgent({
-  getSettings: () => ({ model: state.settings.model, effort: state.settings.effort, apiKey: state.settings.apiKey, features: { iteration2: it2(), consoleAgent: consoleOn() } }),
+  getSettings: () => ({ model: state.settings.model, effort: state.settings.effort, apiKey: state.settings.apiKey, features: { iteration2: it2(), consoleAgent: consoleOn(), shopBook: bookOn() } }),
   buildContext,
   view: chatView,
   tools: {
@@ -2167,6 +2169,8 @@ function openSettings() {
       caField.title = ready ? caField.dataset.title : 'Run agent setup first: docker exec cnc-studio node agent/setup.mjs';
     }
   }
+  $('#setShopBook').checked = bookOn();
+  $('#shopBookField').hidden = !serverStatus?.memory?.ready; // no book on this server: nothing to turn off
   $('#setHideClaude').checked = !!s.hideClaude;
   $('#apiKeyField').hidden = !!s.hideClaude;
   $('#apiKey').value = s.apiKey || '';
@@ -2199,6 +2203,8 @@ $('#settingsDlg').addEventListener('close', () => {
   s.iteration2 = $('#setIteration2').checked;
   const ca = $('#setConsoleAgent');
   if (ca && !ca.disabled) s.consoleAgent = ca.checked;
+  const wasBook = bookOn();
+  s.shopBook = $('#setShopBook').checked;
   saveSettings();
   if (wasHidden !== s.hideClaude) { applyClaudeVisibility(); renderTarget(); if (!s.hideClaude) showTab('claude'); }
   if (wasIt2 !== s.iteration2) {
@@ -2206,6 +2212,10 @@ $('#settingsDlg').addEventListener('close', () => {
     if (s.iteration2) ensureProbeTool();
     if (!s.iteration2 && ['brief', 'memory'].some((t) => $(`.tab[data-tab="${t}"]`)?.classList.contains('active'))) showTab('check');
     if (s.iteration2) renderBrief(); else { editor.setBriefMarks([]); if (state.measure.on) setMeasure(false); }
+  }
+  if (wasBook !== bookOn()) {
+    applyIteration2();
+    if (!bookOn() && $('.tab[data-tab="memory"]')?.classList.contains('active')) showTab('claude');
   }
   // the tool list and the prompt change, or the chat moves to or from the Console agent: the conversation starts over
   const name = serverStatus?.agent?.name || 'CNC Studio';
@@ -2215,6 +2225,8 @@ $('#settingsDlg').addEventListener('close', () => {
       : 'Iteration 2 is on — new conversation');
   } else if (wasConsole !== consoleOn()) {
     restartChat(consoleOn() ? `Console agent is on — Claude runs as “${name}” in Claude Console, new conversation` : 'Console agent is off — the built-in chat, new conversation');
+  } else if (it2() && wasBook !== bookOn()) {
+    restartChat(bookOn() ? 'The shop book is on — Claude reads it again, new conversation' : 'The shop book is off — Claude works without it, new conversation');
   } else if (settingsAtOpen && settingsAtOpen.model !== s.model) keepSessionModel();
   refreshStatus();
   simulate({ time: 'keep' });
