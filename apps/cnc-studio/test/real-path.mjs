@@ -85,7 +85,7 @@ try {
   ok(req1.headers.authorization === 'Bearer sk-ant-test' || req1.headers['x-api-key'] === 'sk-ant-test', 'API key from env reaches the API');
   ok(String(req1.headers['anthropic-beta'] || '').includes('server-side-fallback-2026-07-01'), `anthropic-beta: ${req1.headers['anthropic-beta']}`);
   const b = req1.body;
-  ok(b.model === 'claude-opus-5-5' && b.stream === true && b.max_tokens === 64000, 'model / stream / max_tokens');
+  ok(b.model === 'claude-opus-5-5' && b.stream === true && b.max_tokens === 128000, 'model / stream / max_tokens');
   ok(b.fallbacks === 'default', 'fallbacks: "default"');
   ok(b.thinking?.type === 'adaptive' && b.thinking.display === 'summarized', 'adaptive thinking, summarized');
   ok(b.output_config?.effort === 'high', 'output_config.effort = high');

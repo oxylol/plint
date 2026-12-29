@@ -28,6 +28,10 @@ const dxf = { kind: 'dxf', name: 'plate.dxf', summary: '80 × 60 mm.', sections:
   ok(readDesign(both, { section: 'contours' }).text.includes('plate.dxf'), 'a section is found in the file that has it');
   const a = readDesign(both, { section: 'parameters' }, 4000), next = Number(/from (\d+)/.exec(a.text)?.[1]);
   ok(next > 10 && readDesign(both, { section: 'parameters', from: next }, 4000).text.includes(`d${next - 1} =`), `a long section goes on where it stopped (${next})`);
+  const big = { kind: 'fusion', name: 'big.f3d', summary: '', sections: [{ id: 'sketches', title: 'S', items: [{ name: 'Sketch 1', line: 'Sketch 1: 3000 lines', text: ['Sketch 1: 3000 lines', ...Array.from({ length: 3000 }, (_, i) => `line ${i}`)].join('\n') }] }] };
+  let at = 1, seen = [], calls = 0;
+  while (at && calls++ < 20) { const t = readDesign([big], { section: 'sketches', item: 'Sketch 1', from: at }, 8000).text; seen.push(...t.split('\n').filter((l) => /^line \d+$/.test(l))); at = Number(/from (\d+)\.$/.exec(t)?.[1]); }
+  ok(seen.length === 3000 && seen[2999] === 'line 2999' && calls > 2, `a long entry can be read to its end, page by page (${calls} calls)`);
   ok(readDesign([], {}).error && readDesign(both, { file: 'nope' }).error && readDesign(both, { section: 'texts' }).error && readDesign(both, { item: 'zzz' }).error, 'nothing there: an error that says what there is');
 }
 {

@@ -3,6 +3,7 @@
 
 // tool rounds per request before Claude pauses (a multi-operation job easily needs 15+); "continue" carries on
 const MAX_TOOL_TURNS = 25;
+const ALIVE_MS = 45_000; // the server sends something every 10 s (server.js heartbeat): silence this long is a lost connection
 
 // Decode the (possibly incomplete) JSON string value of `key` from a partial JSON object.
 export function partialJsonString(json, key) {
@@ -72,6 +73,7 @@ export class ClaudeAgent {
     this.busy = true;
     this.stopped = false;
     this.view.setBusy(true);
+    this.view.working?.('Sending', '');
     const context = this.buildContext();
     const content = [];
     for (const d of documents) content.push({ type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: d.data }, title: d.name });
@@ -109,6 +111,7 @@ export class ClaudeAgent {
         }
         if (final.stop_reason !== 'tool_use' || !uses.length) break;
         const results = [];
+        this.view.working?.('Running it in the simulator', '');
         for (const u of uses) results.push(await this.runTool(u));
         this.history.push({ role: 'user', content: results });
         if (this.stopped) break;
@@ -180,6 +183,10 @@ export class ClaudeAgent {
     const s = this.getSettings();
     const consoleAgent = !!s.features?.consoleAgent;
     this.abort = new AbortController();
+    // what the chat's last line says while nothing else moves
+    const slow = ['xhigh', 'max'].includes(s.effort) ? `Effort ${s.effort}: several minutes for one step are normal on a big job.` : 'A big step can take some minutes.';
+    const quiet = () => this.view.working?.(consoleAgent ? 'Claude is thinking or writing' : 'Claude is working', consoleAgent ? `The Console agent shows nothing until the step is done. ${slow}` : slow);
+    quiet();
     const headers = { 'Content-Type': 'application/json' };
     // the Console agent lives in the workspace of the server's key: a key typed into Settings never goes there
     if (s.apiKey && !consoleAgent) headers['x-anthropic-key'] = s.apiKey;
@@ -200,10 +207,17 @@ export class ClaudeAgent {
     }
     const msgView = this.view.startAssistant();
     const blocks = new Map();
-    const reader = resp.body.getReader();
+    const body = resp.body.getReader();
+    // counted in ticks, not by the clock: a computer that slept is not a lost connection
+    let ticks = 0, lost = null;
+    const gone = new Promise((_, reject) => { lost = reject; });
+    gone.catch(() => {});
+    const pulse = setInterval(() => { if (++ticks * 5000 >= ALIVE_MS) lost(Object.assign(new Error('The connection to the server was lost. What Claude had finished is kept: send “continue”, or your message again if it had not started.'), { lost: true })); }, 5000);
+    const reader = { read: () => Promise.race([body.read().then((r) => { ticks = 0; return r; }), gone]) };
     const dec = new TextDecoder();
     let buf = '';
     let final = null;
+    try {
     for (;;) {
       const { value, done } = await reader.read();
       if (done) break;
@@ -221,12 +235,13 @@ export class ClaudeAgent {
           case 'block_start': {
             const b = { type: ev.type, name: ev.name, id: ev.id, text: '', json: '' };
             blocks.set(ev.i, b);
-            if (ev.type === 'thinking') b.ui = msgView.thinking();
-            else if (ev.type === 'text') b.ui = msgView.text();
+            if (ev.type === 'thinking') { b.ui = msgView.thinking(); this.view.working?.('Claude is thinking', slow); }
+            else if (ev.type === 'text') { b.ui = msgView.text(); this.view.working?.('Claude is writing', ''); }
             else if (ev.type === 'agent_tool') b.ui = msgView.bookLine(ev.name, ev.v); // display only, never in the turn
             else if (ev.type === 'tool_use') {
               b.ui = msgView.tool(ev.name, ev.id);
               if (ev.name === 'write_program') this.tools.beginWrite?.();
+              this.view.working?.(/^(write|edit)_program$/.test(ev.name) ? 'Claude is writing the program' : 'Claude is working', slow);
             } else if (ev.type === 'fallback') msgView.fallback(ev.from, ev.to);
             break;
           }
@@ -258,6 +273,7 @@ export class ClaudeAgent {
           case 'block_stop': {
             const b = blocks.get(ev.i);
             b?.ui?.finish?.();
+            quiet();
             if (b?.type === 'tool_use' && b.name === 'write_program') this.tools.endWrite?.();
             break;
           }
@@ -274,6 +290,10 @@ export class ClaudeAgent {
         }
       }
     }
+    } catch (e) {
+      if (e.lost) { msgView.finish(); msgView.discardIfEmpty(); this.abort.abort(); }
+      throw e;
+    } finally { clearInterval(pulse); }
     msgView.finish(final?.usage);
     if (!final) { if (!this.stopped) this.view.notice('The stream ended unexpectedly.', 'error'); return null; }
     return final;
@@ -352,7 +372,37 @@ export class ChatView {
     if (el.scrollHeight - el.scrollTop - el.clientHeight < 160 || this.stick) el.scrollTop = el.scrollHeight;
   }
 
+  // the last line of the chat while Claude has the turn: what it is doing and for how long. The clock starts over when
+  // that changes; the hint comes after half a minute
+  working(what, hint) {
+    if (!this.work) {
+      this.work = document.createElement('div');
+      this.work.className = 'working';
+      this.work.setAttribute('role', 'status');
+      this.work.innerHTML = '<span class="spin"></span><span class="what"></span><span class="for" aria-hidden="true"></span><span class="hint"></span>';
+      this.workTimer = setInterval(() => this.tickWork(), 1000);
+    }
+    if (this.workWhat !== what) { this.workWhat = what; this.workSince = Date.now(); }
+    this.workHint = hint;
+    this.tickWork();
+    if (this.root.lastElementChild !== this.work) this.root.appendChild(this.work);
+    this.scroll();
+  }
+  tickWork() {
+    const s = Math.floor((Date.now() - this.workSince) / 1000);
+    this.work.querySelector('.what').textContent = this.workWhat;
+    this.work.querySelector('.for').textContent = s >= 3 ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` : '';
+    this.work.querySelector('.hint').textContent = s >= 30 ? this.workHint : '';
+    if (this.root.lastElementChild !== this.work) this.root.appendChild(this.work); // messages are added above it
+  }
+  stopWorking() {
+    clearInterval(this.workTimer);
+    this.work?.remove();
+    this.work = this.workWhat = null;
+  }
+
   setBusy(b) {
+    if (!b) this.stopWorking();
     this.root.classList.toggle('busy', b);
     this.onBusy?.(b);
     this.stick = b;

@@ -12,7 +12,7 @@ import { readFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import Anthropic from '@anthropic-ai/sdk';
 
-let ctx = null; // {DATA_DIR, describeError, sendJson, readJson, toolsFor, systemPromptFor, MODELS, EFFORTS}
+let ctx = null; // {DATA_DIR, describeError, sendJson, readJson, toolsFor, systemPromptFor, heartbeat, MODELS, EFFORTS}
 export function initAgent(c) { ctx = c; }
 
 let client = null;
@@ -340,6 +340,7 @@ export async function handleAgent(req, res) {
 
   res.writeHead(200, { 'Content-Type': 'application/x-ndjson; charset=utf-8', 'Cache-Control': 'no-cache', 'X-Accel-Buffering': 'no' });
   const send = (o) => { if (!res.writableEnded) res.write(JSON.stringify(o) + '\n'); };
+  ctx.heartbeat(res);
   const turn = { sid: null, stream: null, sent: false, finished: false, closed: false, notify: () => {} };
   res.on('close', () => {
     if (turn.finished) return;

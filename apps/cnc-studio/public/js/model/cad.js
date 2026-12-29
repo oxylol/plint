@@ -78,6 +78,13 @@ export function readDesign(designs, { file, section, item, from } = {}, max = 24
     if (!got.length) got = find((i) => low(i.name).includes(q));
     if (!got.length) got = find((i) => low(i.text || i.line).includes(q));
     if (!got.length) return { error: `Nothing called “${item}”${low(section) ? ` in ${section}` : ''}. Read the section without item for its list.` };
+    const long = got[0].i.text || got[0].i.line;
+    if (got.length === 1 && long.length + 40 > max || Number(from) > 1) { // a page of its lines
+      const lines = long.split('\n'), start = Math.min(lines.length, Math.max(1, Math.floor(Number(from) || 1))) - 1;
+      let n = start, size = 0;
+      while (n < lines.length && (n === start || size + lines[n].length < max - 200)) size += lines[n++].length + 1;
+      return { title: `${item}${start || n < lines.length ? `, lines ${start + 1}–${n} of ${lines.length}` : ''}`, text: `[${got[0].s.id}] ${start ? `${got[0].i.name}, from line ${start + 1}:\n` : ''}${lines.slice(start, n).join('\n').slice(0, max)}${n < lines.length ? `\n… ${lines.length - n} more lines: call again with the same item and from ${n + 1}.` : ''}` };
+    }
     const o = [];
     let left = max;
     for (const { s, i } of got) {

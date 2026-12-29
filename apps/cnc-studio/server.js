@@ -182,7 +182,7 @@ const READ_CAD_TOOL = {
       section: { type: 'string', enum: ['components', 'parameters', 'timeline', 'sketches', 'cam', 'contours', 'circles', 'dimensions', 'texts', 'points'] },
       item: { type: 'string', description: 'One entry in full, by name ("Sketch 3", "Contour 1", "T2", an operation) or any text it contains (a parameter name).' },
       file: { type: 'string', description: 'File name, when there is more than one.' },
-      from: { type: 'integer', description: 'Where to go on in a long section, as the last answer said.' },
+      from: { type: 'integer', description: 'Where to go on in a long section or a long entry, as the last answer said.' },
     },
   },
   eager_input_streaming: true,
@@ -330,6 +330,13 @@ function clientFor(req) {
   return defaultClient;
 }
 
+// a line every ten seconds while an answer is on its way: Claude can be silent for minutes, and without it the browser
+// could not tell that from a dead connection (claude.js ALIVE_MS)
+export function heartbeat(res) {
+  const timer = setInterval(() => { if (!res.writableEnded && !res.destroyed) res.write('{"t":"ping"}\n'); }, 10_000);
+  res.on('close', () => clearInterval(timer));
+}
+
 async function handleChat(req, res) {
   let body;
   try {
@@ -351,6 +358,8 @@ async function handleChat(req, res) {
   res.writeHead(200, { 'Content-Type': 'application/x-ndjson; charset=utf-8', 'Cache-Control': 'no-cache', 'X-Accel-Buffering': 'no' });
   const send = (o) => { if (!res.writableEnded) res.write(JSON.stringify(o) + '\n'); };
 
+  heartbeat(res);
+
   if (MOCK) { await mockStream(body, send); res.end(); return; }
 
   // Iteration 2 with the shop book set up (agent/setup.mjs): its INDEX.md goes into the system prompt, the files are
@@ -362,7 +371,7 @@ async function handleChat(req, res) {
   const system = systemPromptFor(features);
   const params = {
     model: model.id,
-    max_tokens: 64000,
+    max_tokens: 128000, // thinking counts: one step of a big job at xhigh has used 62,000
     system: [{ type: 'text', text: system, cache_control: { type: 'ephemeral' } }],
     tools: toolsFor(features),
     thinking: { type: 'adaptive', display: 'summarized' },
@@ -540,7 +549,7 @@ function saveBody(req, file, limit) {
 }
 
 const sendJson = (res, status, o) => { res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(o)); };
-initAgent({ DATA_DIR, describeError, sendJson, readJson, toolsFor, systemPromptFor, MODELS, EFFORTS });
+initAgent({ DATA_DIR, describeError, sendJson, readJson, toolsFor, systemPromptFor, heartbeat, MODELS, EFFORTS });
 
 // --------------------------------------------------------------------------
 // Fusion and DXF files: cad/read.py turns the body of POST /api/cad?name=… into JSON (a design's bodies as STEP and the
