@@ -5,11 +5,13 @@ it fights after every change; lock parts of it and let the search make the rest 
 list; share any of them by link. No login: whoever is on the tailnet can open it and start searches.
 
 **Its code is not here.** It is a private repo of its own, `oxylol/poe2-build-sim`, and this repo is public, so
-nothing of it may be copied in. The clone is `data/poe2/app` (branch `plint-look`), with the deploy key
+nothing of it may be copied in. The clone is `data/poe2/app` (branch `main`), with the deploy key
 `~/.ssh/poe2sim_deploy` (it can push).
 
 - **Update:** `apps/poe2/build.sh --pull && plint up poe2`. It compiles for up to a quarter of an hour, held to three
-  cores and 3 GB. `plint sync` and `plint update` never rebuild it.
+  cores and 3 GB. `plint sync` and `plint update` never rebuild it. The version before stays as
+  `plint/poe2:previous`; the head of `build.sh` says how to go back to it.
+- **Before it goes live:** `tools/site/check/pages.js` in the clone, against a scratch copy (its head says how).
 - **Pictures:** items, gems and the game's own frames come from poe2db.tw and Path of Building, the text font from its
   maker. `scripts/fetch-pictures.py` in the clone gets them into `data/poe2/app/data/pictures` (23 MB, never
   committed); after a game patch run it again, then build.

@@ -206,11 +206,11 @@ What to know before touching one. The rest is in its README.
   engine against the C++ to the last bit) and `apps/tract/test/page.js` against a scratch server (its
   head says how).
 - **PoE2**: the code is a private repo of its own (`oxylol/poe2-build-sim`, clone in `data/poe2/app`, branch
-  `plint-look`, key `~/.ssh/poe2sim_deploy`); this repo is public, so none of it goes in here. `apps/poe2/build.sh
+  `main`, where Filip's cloud sessions merge many times a day; key `~/.ssh/poe2sim_deploy`); this repo is public, so none of it goes in here. `apps/poe2/build.sh
   --pull && plint up poe2` updates it (a quarter of an hour; `plint sync` never rebuilds it). The look is Fable 5.2's
   design (2026-12-28) on the game's own frames and pictures, which `scripts/fetch-pictures.py` in the clone fetches;
-  Filip's bar is "recognicible to the game", and flat boxes with thin lines are "a cheap copy". After a change the
-  numbers of the kept builds must stay the same (`/api/score`). Saved builds are in `data/poe2/site-files`.
+  Filip's bar is "recognicible to the game", and flat boxes with thin lines are "a cheap copy". After a change of
+  the look alone the numbers of the kept builds must stay the same (`tools/site/check/`). Saved builds are in `data/poe2/site-files`.
 - **Plint Chat**: Chat and Code tabs; runs Claude Code on Plint, or on other computers through
   `plint-runner`, with models from silk-router (`SILK_API_KEY`; aliases auto-sonnet/haiku/opus;
   `apps/silk-router/silk-claude` runs Claude Code on it from a shell). Login code by ntfy; tool
