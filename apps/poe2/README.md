@@ -11,13 +11,16 @@ nothing of it may be copied in. The clone is `data/poe2/app` (branch `main`), wi
 - **Update:** `apps/poe2/build.sh --pull && plint up poe2`. It compiles for up to a quarter of an hour, held to three
   cores and 3 GB. `plint sync` and `plint update` never rebuild it. The version before stays as
   `plint/poe2:previous`; the head of `build.sh` says how to go back to it.
-- **Before it goes live:** `tools/site/check/pages.js` in the clone, against a scratch copy (its head says how).
+- **Before it goes live:** `tools/site/check/pages.js` (the planner) and `made.js` (a guide and a shopping list) in the
+  clone, against a scratch copy (their heads say how).
 - **Pictures:** items, gems and the game's own frames come from poe2db.tw and Path of Building, the text font from its
   maker. `scripts/fetch-pictures.py` in the clone gets them into `data/poe2/app/data/pictures` (23 MB, never
   committed); after a game patch run it again, then build.
 - **The look** is the game's own interface art: `scripts/fetch-ui-art.sh [VERSION]` in the clone gets it out of the
   game's update files (16 s) into the same folder. It belongs to Grinding Gear Games, so it is in no repo and the site
   stays off the open internet.
+- **Guides and shopping lists** get the look when the site shows them (`made.css` and `made.js` in the clone's
+  `crates/poe2-site/web`); their own templates are left alone, so older ones get it too and copies used elsewhere stay plain.
 - **What people save** is in `data/poe2/site-files` (in Kopia's backup): `builds/`, and `jobs/` for 60 days.
 - **Changing a page:** the pages are plain files in the clone's `crates/poe2-site/web`; `POE2_WEB=<that folder>` makes a
   scratch server read them from disk. A piece of the game's art that is not there
