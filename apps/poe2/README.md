@@ -5,7 +5,7 @@ it fights after every change; lock parts of it and let the search make the rest 
 list; share any of them by link. No login: whoever is on the tailnet can open it and start searches.
 
 **Its code is not here.** It is a private repo of its own, `oxylol/poe2-build-sim`, and this repo is public, so
-nothing of it may be copied in. The clone is `data/poe2/app` (branch `main`), with the deploy key
+nothing of it may be copied in. The clone is `data/poe2/app` (branch `main`; `game-look` until that is merged), with the deploy key
 `~/.ssh/poe2sim_deploy` (it can push).
 
 - **Update:** `apps/poe2/build.sh --pull && plint up poe2`. It compiles for up to a quarter of an hour, held to three
@@ -15,7 +15,11 @@ nothing of it may be copied in. The clone is `data/poe2/app` (branch `main`), wi
 - **Pictures:** items, gems and the game's own frames come from poe2db.tw and Path of Building, the text font from its
   maker. `scripts/fetch-pictures.py` in the clone gets them into `data/poe2/app/data/pictures` (23 MB, never
   committed); after a game patch run it again, then build.
+- **The look** is the game's own interface art: `scripts/fetch-ui-art.sh [VERSION]` in the clone gets it out of the
+  game's update files (16 s) into the same folder. It belongs to Grinding Gear Games, so it is in no repo and the site
+  stays off the open internet.
 - **What people save** is in `data/poe2/site-files` (in Kopia's backup): `builds/`, and `jobs/` for 60 days.
 - **Changing a page:** the pages are plain files in the clone's `crates/poe2-site/web`; `POE2_WEB=<that folder>` makes a
-  scratch server read them from disk. The frames' pictures are drawn by `tools/site/art/make.py`.
+  scratch server read them from disk. A piece of the game's art that is not there
+  yet: add its name to `scripts/ui-art/wanted.txt`.
 - **A search** uses every core that nothing else wants (`cpu_shares`), one at a time, and about 2.5 GB.
