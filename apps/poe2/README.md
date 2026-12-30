@@ -5,7 +5,7 @@ it fights after every change; lock parts of it and let the search make the rest 
 list; share any of them by link. No login: whoever is on the tailnet can open it and start searches.
 
 **Its code is not here.** It is a private repo of its own, `oxylol/poe2-build-sim`, and this repo is public, so
-nothing of it may be copied in. The clone is `data/poe2/app` (branch `main`; `game-look` until that is merged), with the deploy key
+nothing of it may be copied in. The clone is `data/poe2/app` (branch `main`), with the deploy key
 `~/.ssh/poe2sim_deploy` (it can push).
 
 - **Update:** `apps/poe2/build.sh --pull && plint up poe2`. It compiles for up to a quarter of an hour, held to three
