@@ -190,6 +190,17 @@
 		reverse_proxy localhost:5290
 	}
 
+	@strand host strand.{$DOMAIN}
+	handle @strand {
+		# Strand (apps/strand): 3D prints no slicer makes. Claude's answer comes as a
+		# stream (POST /api/chat, SSE), so nothing here may hold a piece back.
+		import theme strand
+		reverse_proxy localhost:5300 {
+			header_up Accept-Encoding identity
+			flush_interval -1
+		}
+	}
+
 	@tract host tract.{$DOMAIN}
 	handle @tract {
 		# Tract (apps/tract): a voice for Ultron from a simulated throat. The page and its

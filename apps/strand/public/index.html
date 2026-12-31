@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="theme-color" content="#0f0e11">
+<meta name="color-scheme" content="dark">
+<meta name="referrer" content="same-origin">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Strand">
+<title>Strand</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' fill='%230f0e11'/%3E%3Cpath d='M10 50h44M10 40q6-12 12 0t12 0 12 0 8-6M14 28q6-12 12 0t12 0 12 0M20 16q6-10 12 0t12 0' fill='none' stroke='%23e4f8ea' stroke-width='5' stroke-linecap='square'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/vendor/codemirror/lib/codemirror.css">
+<script src="/vendor/codemirror/lib/codemirror.js" defer></script>
+<script src="/vendor/codemirror/addon/mode/simple.js" defer></script>
+<script src="/vendor/codemirror/addon/comment/comment.js" defer></script>
+<script src="/vendor/codemirror/addon/selection/active-line.js" defer></script>
+<script src="/vendor/codemirror/addon/dialog/dialog.js" defer></script>
+<script src="/vendor/codemirror/addon/search/searchcursor.js" defer></script>
+<script src="/vendor/codemirror/addon/search/search.js" defer></script>
+<script type="importmap">{ "imports": { "three": "/vendor/three/build/three.module.js", "three/addons/": "/vendor/three/examples/jsm/" } }</script>
+<script type="module" src="/js/app.js"></script>
+</head>
+<body data-tab="view">
+<!-- Strand: prints no slicer makes. A design with controls, or Claude, writes G-code; the page simulates it strand by
+     strand and makes the file for the printer. The look (Plint Terminal) and the layout are theme/apps/strand.css,
+     slipped in before </head> by Caddy with the Plint strip. -->
+<header class="st-head">
+  <h1>Strand</h1>
+  <button type="button" class="name" id="name" title="Name this print"><span id="nameText">Untitled</span><i class="p-blk off" id="dirty"></i></button>
+  <nav class="acts" id="acts" aria-label="This print">
+    <button type="button" class="p-btn o sm" data-do="projects">Projects</button>
+    <button type="button" class="p-btn o sm" data-do="examples">Examples</button>
+    <button type="button" class="p-btn o sm" data-do="open">Open</button>
+    <button type="button" class="p-btn o sm" data-do="settings">Settings</button>
+  </nav>
+  <button type="button" class="p-btn sm go" data-do="export">Export</button>
+  <button type="button" class="p-btn o sm more" id="more" aria-label="More" aria-expanded="false">More</button>
+</header>
+
+<main class="st-main">
+  <section class="left" aria-label="Make it">
+    <div class="tabs" role="tablist">
+      <button type="button" role="tab" id="tabGen" aria-controls="gen" aria-selected="true">Generator</button>
+      <button type="button" role="tab" id="tabCode" aria-controls="code" aria-selected="false">G-code</button>
+    </div>
+    <div class="pane" id="gen" role="tabpanel" aria-labelledby="tabGen"></div>
+    <div class="pane code" id="code" role="tabpanel" aria-labelledby="tabCode" hidden>
+      <div class="bar">
+        <span class="k" id="codeFacts"></span>
+        <span class="sp"></span>
+        <button type="button" class="t" data-do="versions">Versions</button>
+        <button type="button" class="t" data-do="find">Find</button>
+        <button type="button" class="t" data-do="copy">Copy</button>
+      </div>
+      <div class="cm" id="cm"></div>
+    </div>
+  </section>
+  <div class="split" id="splitL" role="separator" aria-orientation="vertical" aria-label="Width of the left side" tabindex="0"></div>
+
+  <section class="mid" aria-label="The print">
+    <div class="view" id="view">
+      <div class="read" id="read" aria-hidden="true">
+        <div><span class="k">Height</span><b id="rZ"></b></div>
+        <div><span class="k">Layer</span><b id="rL"></b></div>
+        <div class="wide"><span class="k">Speed</span><b id="rV"></b></div>
+        <div class="wide"><span class="k">Flow</span><b id="rW"></b></div>
+        <div class="wide"><span class="k">Fan</span><b id="rF"></b></div>
+      </div>
+      <div class="views" role="group" aria-label="Look from">
+        <button type="button" class="t" data-view="iso">Fit</button>
+        <button type="button" class="t" data-view="front">Front</button>
+        <button type="button" class="t" data-view="side">Side</button>
+        <button type="button" class="t" data-view="top">Top</button>
+      </div>
+      <div class="card" id="pick" hidden></div>
+      <div class="veil" id="veil" hidden><span class="scan" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></span><span id="veilText"></span></div>
+      <div class="show">
+        <div class="seg" id="show" role="group" aria-label="Brightness shows">
+          <button type="button" data-show="plain" aria-pressed="true">Plain</button>
+          <button type="button" data-show="support" aria-pressed="false">Held</button>
+          <button type="button" data-show="speed" aria-pressed="false">Speed</button>
+          <button type="button" data-show="flow" aria-pressed="false">Flow</button>
+          <button type="button" data-show="fan" aria-pressed="false">Fan</button>
+          <button type="button" data-show="height" aria-pressed="false">Height</button>
+        </div>
+        <div class="scale" id="scale" hidden></div>
+        <div class="seg" id="also" role="group" aria-label="Also draw">
+          <button type="button" data-also="layer" aria-pressed="false">Last layer</button>
+          <button type="button" data-also="travels" aria-pressed="false">Travels</button>
+          <button type="button" data-also="head" aria-pressed="false">Head</button>
+        </div>
+      </div>
+    </div>
+    <div class="time" id="time">
+      <button type="button" class="p-btn sm play" id="play" aria-label="Play"><span class="ico"></span></button>
+      <button type="button" class="t sq" id="prev" aria-label="One layer back">−</button>
+      <button type="button" class="t sq" id="next" aria-label="One layer on">+</button>
+      <input type="range" id="scrub" min="0" max="1000" value="1000" step="any" aria-label="Moment of the print">
+      <span class="clock" id="clock"></span>
+      <button type="button" class="t" id="rate" aria-label="Speed of playing">×60</button>
+    </div>
+    <div class="facts" id="facts"></div>
+  </section>
+  <div class="split" id="splitR" role="separator" aria-orientation="vertical" aria-label="Width of the right side" tabindex="0"></div>
+
+  <section class="right" aria-label="Claude, the check and the log">
+    <div class="tabs" role="tablist">
+      <button type="button" role="tab" id="tabChat" aria-controls="chat" aria-selected="true">Claude</button>
+      <button type="button" role="tab" id="tabCheck" aria-controls="check" aria-selected="false">Check<i class="p-blk off" id="checkLamp"></i></button>
+      <button type="button" role="tab" id="tabLog" aria-controls="log" aria-selected="false">Log</button>
+    </div>
+    <div class="pane chat" id="chat" role="tabpanel" aria-labelledby="tabChat">
+      <div class="msgs" id="msgs"></div>
+      <div class="sel" id="selNote" hidden></div>
+      <form class="ask" id="ask">
+        <div class="pics" id="pics" hidden></div>
+        <div class="box"><textarea id="say" rows="3" placeholder="Describe a print" autocomplete="off" enterkeyhint="send"></textarea></div>
+        <div class="row">
+          <button type="button" class="t" id="attach">Attach</button>
+          <button type="button" class="t" id="newChat">New chat</button>
+          <button type="button" class="t mdl" id="modelBtn"></button>
+          <span class="sp"></span>
+          <button type="submit" class="p-btn sm" id="send">Send</button>
+        </div>
+      </form>
+    </div>
+    <div class="pane" id="check" role="tabpanel" aria-labelledby="tabCheck" hidden></div>
+    <div class="pane" id="log" role="tabpanel" aria-labelledby="tabLog" hidden></div>
+  </section>
+</main>
+
+<nav class="foot" id="foot" aria-label="Parts of the page">
+  <button type="button" data-tab="view" aria-pressed="true">View</button>
+  <button type="button" data-tab="gen" aria-pressed="false">Controls</button>
+  <button type="button" data-tab="chat" aria-pressed="false">Claude</button>
+  <button type="button" data-tab="check" aria-pressed="false">Check<i class="p-blk off" id="footLamp"></i></button>
+</nav>
+
+<div class="toasts" id="toasts" role="status" aria-live="polite"></div>
+<input type="file" id="fileOpen" hidden accept=".stl,.obj,.3mf,.gcode,.nc,.txt,image/*">
+<input type="file" id="fileAttach" hidden multiple accept="image/*,application/pdf">
+<noscript><p class="nojs">Strand needs JavaScript.</p></noscript>
+</body>
+</html>

@@ -58,6 +58,7 @@
     ["ai", "ai", "Plint Chat", 5220],
     ["ultron", "ultron", "Ultron", 5230],
     ["cnc", "cnc", "CNC Studio", 5178],
+    ["strand", "strand", "Strand", 5300],
     ["poly", "poly", "Polybot", 5190],
     ["stocks", "stocks", "Stocks", 5250],
     ["accrete", "accrete", "Accrete", 5240],

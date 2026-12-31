@@ -1,0 +1,35 @@
+# ─────────────────────────────────────────────────────────────
+#  Plint · strand stack
+#  Strand: unconventional 3D printing for the Bambu P2S. A generator of toolpaths,
+#  a simulator, and Claude writing raw G-code. Source in apps/strand. No login
+#  (LAN + tailnet only); chats bill CNC Studio's key until Strand has its own
+#  (STRAND_ANTHROPIC_API_KEY in .env). The work (programs, projects, print log) and
+#  Bambu's own start code (fetched from Bambu Studio's repository, never in git)
+#  are in data/strand.
+# ─────────────────────────────────────────────────────────────
+name: strand
+
+services:
+  strand:
+    build: ../../apps/strand
+    image: plint/strand:local
+    container_name: strand
+    restart: unless-stopped
+    user: "${PUID:-1002}:${PGID:-1002}"
+    ports:
+      - "127.0.0.1:5300:5300"
+    environment:
+      TZ: ${TZ}
+      ANTHROPIC_API_KEY: ${STRAND_ANTHROPIC_API_KEY:-${CNC_ANTHROPIC_API_KEY:-}}
+      DATA_DIR: /data
+    volumes:
+      - ../../data/strand:/data
+    read_only: true
+    tmpfs: [/tmp]
+    mem_limit: 768m
+    networks:
+      - strand
+
+networks:
+  strand:
+    name: plint-strand

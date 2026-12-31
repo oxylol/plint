@@ -1,0 +1,8 @@
+[
+  { "id": "twist", "name": "Twisted star", "line": "A vase in one line. The first loop to learn." },
+  { "id": "braid", "name": "Braid", "line": "Three columns that wind around each other." },
+  { "id": "drop", "name": "Drop in water", "line": "Curved layers: rings with no steps on top." },
+  { "id": "cone", "name": "Wire cone", "line": "Rings held up by strands in the air." },
+  { "id": "grass", "name": "Grass", "line": "Blades pulled up out of a plate." },
+  { "id": "ladder", "name": "Bridge ladder", "line": "A test: how far does your filament reach?" }
+]

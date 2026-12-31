@@ -56,6 +56,7 @@ Built here (source and README in `apps/<app>`):
 | name | port | what | runs as |
 |---|---|---|---|
 | cnc | 5178 | CNC Studio: G-code simulator with Claude built in | stack `cnc` |
+| strand | 5300 | Strand: 3D prints no slicer makes, for Filip's Bambu P2S: a generator of toolpaths with controls, a simulator that checks them, and Claude writing raw G-code | stack `strand` |
 | poly | 5190 | Polybot: Polymarket strategies compared on paper | stack `poly` |
 | stocks | 5250 | Stocks: stock-trading models on paper, side by side | stack `stocks` |
 | ultron | 5230 | Ultron: a companion you talk to, in a cloned voice | stack `ultron` |
@@ -106,7 +107,7 @@ table (Plint Table) is gone for good: its code was never pushed anywhere.
 ├── install.sh        one-shot bootstrap (idempotent)
 ├── bin/plint         the CLI: status · up/down/restart · logs · sync · update · backup · doctor · claude · notify · game · tv · pc · ask
 ├── .env              secrets + detected values (DOMAIN, SERVER_IP, keys). Never commit. Never print.
-├── stacks/<stack>/   one compose.yaml each: core · ops · media · cnc · poly · stocks · ultron · accrete · ai · spider · chimera · tract · poe2
+├── stacks/<stack>/   one compose.yaml each: core · ops · media · cnc · poly · stocks · ultron · accrete · ai · spider · chimera · tract · poe2 · strand
 ├── apps/<app>/       what was built here, each with its README
 ├── caddy/Caddyfile   one site block per service; wildcard cert via Cloudflare DNS
 ├── theme/            Plint Terminal: plint.css/js (tokens, strip) · apps/<app>.css/js · home/ (the home page) · fonts/
@@ -143,6 +144,13 @@ What to know before touching one. The rest is in its README.
   CAM for Claude to look up) and DXF drawings: read by Python in the same container (`cad/`, its README says how it
   was checked and what it does not read). To deploy only this app: `docker build -t plint/cnc-studio:local
   apps/cnc-studio && plint up cnc`; `plint sync` rebuilds every stack and can restart Stocks with it.
+- **Strand**: no login; Claude bills `STRAND_ANTHROPIC_API_KEY`, or CNC Studio's key while that is not set; the work is in
+  `data/strand`. Twelve designs (`public/js/gen`) and his own STL through a small slicer, a G-code language with loops that the
+  app unrolls (`public/js/core/gcode.js`; Claude is taught it in `prompts/system.md`: change both together). The simulator checks
+  geometry, not plastic, and nothing has been printed yet (2026-12-31): what he writes in the Log tab is what Claude goes by. The
+  P2S nozzle sticks out 4.2 mm under the head, so curved layers and storeys stay under about 4 mm. Bambu's start and end
+  code is AGPL and this repo is public: it is fetched into `data/strand/profiles.json` (`scripts/fetch-profiles.mjs`), never committed.
+  Deploy only this app: `docker build -t plint/strand:local apps/strand && plint up strand`. Checks in its README.
 - **Polybot**: paper mode until `POLY_PRIVATE_KEY`, `POLY_WALLET` and `POLY_LIVE=1` are in `.env`.
   Strategies side by side: consensus (`POLY_*`, extra setups in `POLY_VARIANTS`), credible/smart
   (`CR_*`), underdog (`UD_*`), forecast (`FC_*`), collector (`CL_*`), afternoon (`AF_*`). `POLY_OFF` in the
