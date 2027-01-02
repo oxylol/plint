@@ -16,6 +16,8 @@ nothing of it may be copied in. The clone is `data/poe2/app` (branch `main`), wi
 - **Pictures:** items, gems and the game's own frames come from poe2db.tw and Path of Building, the text font from its
   maker. `scripts/fetch-pictures.py` in the clone gets them into `data/poe2/app/data/pictures` (23 MB, never
   committed); after a game patch run it again, then build.
+  Keep the old `index.json` and merge it in: on Plint the script leaves out 43 gems that only items grant.
+- **Crafts** gets its prices from poe.ninja and poe2fun.com once an hour; after a restart its rare items take three minutes.
 - **The look** is the game's own interface art: `scripts/fetch-ui-art.sh [VERSION]` in the clone gets it out of the
   game's update files (16 s) into the same folder. It belongs to Grinding Gear Games, so it is in no repo and the site
   stays off the open internet.
